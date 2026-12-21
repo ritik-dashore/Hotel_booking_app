@@ -1,14 +1,16 @@
+import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
 import { Booking } from '../bookings/models/booking.models';
 import { Hotel } from '../hotels/models/hotel.models';
 import { Room } from '../hotels/models/room.models';
+import { HotelDocument } from './hotel-document.models';
 import { HotelDashboardService } from './hotel-dashboard.service';
 
 @Component({
   selector: 'app-hotel-dashboard',
-  imports: [ReactiveFormsModule],
+  imports: [DatePipe, ReactiveFormsModule],
   templateUrl: './hotel-dashboard.html',
   styleUrl: './hotel-dashboard.css',
 })
@@ -19,9 +21,12 @@ export class HotelDashboard implements OnInit {
   readonly hotels = signal<Hotel[]>([]);
   readonly rooms = signal<Room[]>([]);
   readonly bookings = signal<Booking[]>([]);
-  readonly activeTab = signal<'hotels' | 'rooms' | 'bookings'>('hotels');
+  readonly documents = signal<HotelDocument[]>([]);
+  readonly activeTab = signal<'hotels' | 'rooms' | 'bookings' | 'documents'>('hotels');
   readonly selectedHotelId = signal<number | null>(null);
   readonly loading = signal(false);
+  readonly documentsLoading = signal(false);
+  readonly uploadingDocument = signal(false);
   readonly errorMessage = signal('');
 
   readonly hotelForm = this.formBuilder.nonNullable.group({
@@ -42,8 +47,12 @@ export class HotelDashboard implements OnInit {
     this.loadHotels();
   }
 
-  setTab(tab: 'hotels' | 'rooms' | 'bookings'): void {
+  setTab(tab: 'hotels' | 'rooms' | 'bookings' | 'documents'): void {
     this.activeTab.set(tab);
+    const hotelId = this.selectedHotelId();
+    if (tab === 'documents' && hotelId !== null) {
+      this.loadDocuments(hotelId);
+    }
   }
 
   loadHotels(): void {
@@ -54,6 +63,15 @@ export class HotelDashboard implements OnInit {
         this.hotels.set(hotels);
         if (hotels.length && this.selectedHotelId() === null) {
           this.selectHotel(hotels[0].id);
+        } else if (this.selectedHotelId() !== null && !hotels.some((hotel) => hotel.id === this.selectedHotelId())) {
+          this.selectedHotelId.set(hotels[0]?.id ?? null);
+          if (hotels.length) {
+            this.selectHotel(hotels[0].id);
+          } else {
+            this.rooms.set([]);
+            this.bookings.set([]);
+            this.documents.set([]);
+          }
         } else {
           this.loading.set(false);
         }
@@ -69,6 +87,49 @@ export class HotelDashboard implements OnInit {
     this.selectedHotelId.set(hotelId);
     this.loadRooms(hotelId);
     this.loadBookings(hotelId);
+    if (this.activeTab() === 'documents') {
+      this.loadDocuments(hotelId);
+    }
+  }
+
+  loadDocuments(hotelId: number): void {
+    this.documentsLoading.set(true);
+    this.dashboardService.getDocuments(hotelId).subscribe({
+      next: (documents) => {
+        this.documents.set(documents);
+        this.documentsLoading.set(false);
+      },
+      error: () => {
+        this.errorMessage.set('Hotel documents could not be loaded.');
+        this.documentsLoading.set(false);
+      },
+    });
+  }
+
+  uploadDocument(event: Event): void {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.files?.length) {
+      return;
+    }
+
+    const hotelId = this.selectedHotelId();
+    if (hotelId === null) {
+      return;
+    }
+
+    this.uploadingDocument.set(true);
+    this.errorMessage.set('');
+    this.dashboardService.uploadDocument(hotelId, input.files[0]).subscribe({
+      next: (document) => {
+        this.documents.update((documents) => [document, ...documents]);
+        this.uploadingDocument.set(false);
+        input.value = '';
+      },
+      error: () => {
+        this.errorMessage.set('Document upload failed. Use PDF, DOCX, or TXT up to 10 MiB.');
+        this.uploadingDocument.set(false);
+      },
+    });
   }
 
   loadRooms(hotelId: number): void {

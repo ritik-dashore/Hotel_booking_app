@@ -2,13 +2,13 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
+import { API_BASE_URL } from '../../../core/api';
 import { Amenity, Hotel, HotelSearchFilters } from '../models/hotel.models';
 
 @Injectable({ providedIn: 'root' })
 export class HotelSearchService {
   private readonly http = inject(HttpClient);
-//   private readonly apiUrl = 'http://127.0.0.1:8100/api';
-  private readonly apiUrl = 'http://127.0.0.1:8002/api';
+  private readonly apiUrl = API_BASE_URL;
 
   search(filters: HotelSearchFilters): Observable<Hotel[]> {
     let params = new HttpParams();

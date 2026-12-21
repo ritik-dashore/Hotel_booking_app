@@ -2,13 +2,14 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
+import { API_BASE_URL } from '../../../core/api';
 import { Amenity, Hotel } from '../models/hotel.models';
 import { Room, RoomAvailability } from '../models/room.models';
 
 @Injectable({ providedIn: 'root' })
 export class HotelDetailService {
   private readonly http = inject(HttpClient);
-  private readonly apiUrl = 'http://127.0.0.1:8002/api';
+  private readonly apiUrl = API_BASE_URL;
 
   getHotel(hotelId: number): Observable<Hotel> {
     return this.http.get<Hotel>(`${this.apiUrl}/hotels/${hotelId}`);

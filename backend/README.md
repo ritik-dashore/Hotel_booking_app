@@ -1,6 +1,6 @@
-# Hotel Booking API - Backend Foundation
+# Hotel Booking API
 
-This is the initial FastAPI foundation for the hotel booking marketplace. Business modules have not been implemented yet.
+FastAPI backend for the learning-focused hotel booking marketplace. It includes authentication, hotel/room/amenity management, search, availability, bookings, cancellation, and simulated refunds.
 
 ## Setup
 
@@ -18,7 +18,7 @@ cp .env.example .env
 uvicorn app.main:app --reload
 ```
 
-Open:
+For direct local development, open:
 
 - API docs: http://localhost:8000/docs
 - Health check: http://localhost:8000/api/health
@@ -29,7 +29,7 @@ Open:
 pytest -v
 ```
 
-SQLite is configured with `DATABASE_URL=sqlite:///./hotel_booking.db` by default. The database file is created automatically when FastAPI starts.
+SQLite is configured with `DATABASE_URL=sqlite:///./hotel_booking.db` by default. The database file is created automatically when FastAPI starts. `JWT_SECRET_KEY` must be changed from the example value for any deployment beyond local learning.
 
 ## Database models
 
@@ -124,7 +124,36 @@ Refunds are simulated and marked completed immediately. Run `pytest tests/test_b
 - `GET/POST /api/amenities`
 - `PUT/DELETE /api/amenities/{amenity_id}`
 - `GET/PUT /api/hotels/{hotel_id}/amenities`
+- `POST /api/hotels/{hotel_id}/documents` uploads an owner-only PDF, DOCX, or TXT file.
+- `GET /api/hotels/{hotel_id}/documents` lists uploaded document metadata for the owning hotel owner.
 
 Room and amenity mutations require a hotel-owner JWT. Amenity assignment is limited to the authenticated hotel's owner.
 
 Run `pytest tests/test_rooms_amenities.py -v` to verify room CRUD, amenity CRUD, assignments, and authorization.
+
+## Hotel documents
+
+- `POST /api/hotels/{hotel_id}/documents` uploads a PDF, DOCX, or TXT file for a hotel owned by the authenticated hotel owner.
+- `GET /api/hotels/{hotel_id}/documents` lists that hotel's uploaded document metadata.
+
+Files use generated storage names under `UPLOAD_DIR` (default: `uploads`, relative to the backend working directory). Metadata is stored in SQLite for later RAG processing. The default upload size limit is 10 MiB and can be changed with `UPLOAD_MAX_BYTES`. Docker Compose stores files under `/app/uploads`, backed by the persistent `upload_data` volume.
+
+```bash
+curl -X POST http://localhost:8000/api/hotels/1/documents \
+  -H "Authorization: Bearer <owner-jwt>" \
+  -F "file=@cancellation-policy.pdf"
+curl http://localhost:8000/api/hotels/1/documents \
+  -H "Authorization: Bearer <owner-jwt>"
+```
+
+## Hotel documents
+
+Hotel owners can upload PDF, DOCX, and TXT documents for hotels they own. Files are stored under `UPLOAD_DIR` (default: `backend/uploads`) with generated storage names; the original filename and file metadata are recorded in SQLite for later RAG processing. The default upload size limit is 10 MiB and can be changed with `UPLOAD_MAX_BYTES`. Docker Compose stores files in `/app/uploads`, backed by the persistent `upload_data` volume.
+
+```bash
+curl -X POST http://localhost:8000/api/hotels/1/documents \
+  -H "Authorization: Bearer <owner-jwt>" \
+  -F "file=@cancellation-policy.pdf"
+curl http://localhost:8000/api/hotels/1/documents \
+  -H "Authorization: Bearer <owner-jwt>"
+```
