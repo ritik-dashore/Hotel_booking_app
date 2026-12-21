@@ -1,0 +1,229 @@
+.detail-page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+
+.hotel-header {
+  padding: 44px 48px;
+  border: 1px solid #dce5df;
+  border-radius: 8px;
+  background: #edf3ef;
+}
+
+.back-link,
+.category,
+.eyebrow {
+  color: #b64b35;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.back-link {
+  display: inline-block;
+  margin-bottom: 28px;
+  text-decoration: none;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  color: #18322b;
+}
+
+h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(2.5rem, 6vw, 4.5rem);
+}
+
+.description {
+  max-width: 680px;
+  color: #51665f;
+  line-height: 1.6;
+}
+
+.amenities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.amenities span {
+  padding: 7px 10px;
+  border: 1px solid #cbd8d1;
+  border-radius: 999px;
+  background: #fff;
+  color: #51665f;
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+
+.availability-search {
+  margin: 18px 0 36px;
+  padding: 16px;
+  border: 1px solid #dce5df;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.availability-search form {
+  display: grid;
+  grid-template-columns: 1fr 1fr 130px;
+  gap: 12px;
+}
+
+.availability-search label {
+  display: grid;
+  gap: 6px;
+  color: #51665f;
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+
+input {
+  min-height: 44px;
+  width: 100%;
+  border: 1px solid #dde5e1;
+  border-radius: 6px;
+  background: #fafcfb;
+  padding: 0 10px;
+  color: #18322b;
+  font: inherit;
+}
+
+.section-heading {
+  margin-bottom: 16px;
+}
+
+.section-heading h2 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 2rem;
+}
+
+.room-list {
+  display: grid;
+  gap: 12px;
+}
+
+.room-card {
+  display: grid;
+  grid-template-columns: 110px 1fr 210px;
+  align-items: center;
+  min-height: 150px;
+  border: 1px solid #dce5df;
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.room-mark {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background: #d8e3dc;
+  color: #18322b;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 2.5rem;
+}
+
+.room-details {
+  padding: 20px;
+}
+
+.room-details h3 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.35rem;
+}
+
+.room-details p {
+  color: #51665f;
+}
+
+.room-action {
+  display: grid;
+  justify-items: end;
+  gap: 10px;
+  padding: 20px;
+  border-left: 1px solid #e5ebe7;
+}
+
+.room-action strong {
+  color: #18322b;
+}
+
+.room-action strong span {
+  color: #51665f;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.book-link {
+  color: #18322b;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.room-action button {
+  min-height: 42px;
+  border: 0;
+  border-radius: 6px;
+  background: #18322b;
+  color: #fff;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.available,
+.unavailable,
+.state,
+.error {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.available {
+  color: #28704f;
+}
+
+.unavailable,
+.error {
+  color: #a33c2b;
+}
+
+.state {
+  padding: 24px 0;
+  color: #51665f;
+}
+
+@media (max-width: 760px) {
+  .hotel-header {
+    padding: 28px 24px;
+  }
+
+  .availability-search form,
+  .room-card {
+    grid-template-columns: 1fr;
+  }
+
+  .room-mark {
+    height: 100px;
+  }
+
+  .room-action {
+    justify-items: start;
+    border-left: 0;
+    border-top: 1px solid #e5ebe7;
+  }
+}

@@ -1,0 +1,131 @@
+<main class="detail-page">
+  @if (loading()) {
+    <p class="state">Loading hotel...</p>
+  } @else if (errorMessage() && !hotel()) {
+    <p class="state error">{{ errorMessage() }}</p>
+  } @else if (hotel(); as hotel) {
+    <header class="hotel-header">
+      <a class="back-link" routerLink="/hotels">Back to hotels</a>
+      <p class="eyebrow">{{ hotel.location }}</p>
+      <h1>{{ hotel.name }}</h1>
+      <p class="description">{{ hotel.description || 'Comfortable rooms and flexible stays.' }}</p>
+
+      @if (amenities().length) {
+        <div class="amenities">
+          @for (amenity of amenities(); track amenity.id) {
+            <span>{{ amenity.name }}</span>
+          }
+        </div>
+      }
+    </header>
+
+    <section class="availability-search">
+      <form [formGroup]="availabilityForm">
+        <label>
+          Check in
+          <input
+            type="date"
+            formControlName="check_in"
+            [min]="today"
+            [attr.aria-invalid]="availabilityAttempted() && availabilityForm.controls.check_in.invalid"
+            (input)="invalidateAvailability()"
+          />
+          @if (availabilityAttempted() && availabilityForm.controls.check_in.hasError('required')) {
+            <span class="error" role="alert">Select a check-in date.</span>
+          }
+          @if (availabilityAttempted() && availabilityForm.controls.check_in.value && availabilityForm.controls.check_in.value < today) {
+            <span class="error" role="alert">Check-in cannot be in the past.</span>
+          }
+        </label>
+        <label>
+          Check out
+          <input
+            type="date"
+            formControlName="check_out"
+            [min]="availabilityForm.controls.check_in.value || today"
+            [attr.aria-invalid]="availabilityAttempted() && availabilityForm.controls.check_out.invalid"
+            (input)="invalidateAvailability()"
+          />
+          @if (availabilityAttempted() && availabilityForm.controls.check_out.hasError('required')) {
+            <span class="error" role="alert">Select a check-out date.</span>
+          }
+          @if (availabilityAttempted() && availabilityForm.controls.check_in.value && availabilityForm.controls.check_out.value && availabilityForm.controls.check_out.value <= availabilityForm.controls.check_in.value) {
+            <span class="error" role="alert">Check-out must be after check-in.</span>
+          }
+        </label>
+        <label>
+          Rooms
+          <input
+            type="number"
+            formControlName="rooms_requested"
+            min="1"
+            step="1"
+            [attr.aria-invalid]="availabilityAttempted() && availabilityForm.controls.rooms_requested.invalid"
+            (input)="invalidateAvailability()"
+          />
+          @if (availabilityAttempted() && availabilityForm.controls.rooms_requested.invalid) {
+            <span class="error" role="alert">Enter at least one room.</span>
+          }
+        </label>
+      </form>
+    </section>
+
+    @if (errorMessage()) {
+      <p class="state error">{{ errorMessage() }}</p>
+    }
+
+    <section class="rooms-section">
+      <div class="section-heading">
+        <p class="eyebrow">Choose a room</p>
+        <h2>Available rooms</h2>
+      </div>
+
+      @if (rooms().length === 0) {
+        <p class="state">No rooms have been added for this hotel.</p>
+      } @else {
+        <div class="room-list">
+          @for (room of rooms(); track room.id) {
+            <article class="room-card">
+              <div class="room-mark" aria-hidden="true">{{ room.category.charAt(0) }}</div>
+              <div class="room-details">
+                <p class="category">{{ room.category }}</p>
+                <h3>{{ room.name }}</h3>
+                <p>Capacity: {{ room.capacity }} guests</p>
+              </div>
+              <div class="room-action">
+                <strong>{{ room.price_per_night }} <span>per night</span></strong>
+                <button type="button" (click)="checkAvailability(room)" [disabled]="availabilityLoading()">
+                  Check availability
+                </button>
+
+                @if (availability() && selectedRoomId === room.id && availability()?.available) {
+                  <a
+                    class="book-link"
+                    [routerLink]="['/bookings', 'new']"
+                    [queryParams]="{
+                      hotel_id: hotel.id,
+                      room_id: room.id,
+                      hotel_name: hotel.name,
+                      room_name: room.name,
+                      check_in: availabilityForm.controls.check_in.value,
+                      check_out: availabilityForm.controls.check_out.value,
+                      rooms_requested: availabilityForm.controls.rooms_requested.value
+                    }"
+                  >Book this room</a>
+                }
+
+                @if (availability() && selectedRoomId === room.id) {
+                  @if (availability()?.available) {
+                    <p class="available">{{ availability()?.available_quantity }} available</p>
+                  } @else {
+                    <p class="unavailable">Not enough rooms available</p>
+                  }
+                }
+              </div>
+            </article>
+          }
+        </div>
+      }
+    </section>
+  }
+</main>

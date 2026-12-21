@@ -1,0 +1,130 @@
+# Hotel Booking API - Backend Foundation
+
+This is the initial FastAPI foundation for the hotel booking marketplace. Business modules have not been implemented yet.
+
+## Setup
+
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+```
+
+## Run
+
+```bash
+uvicorn app.main:app --reload
+```
+
+Open:
+
+- API docs: http://localhost:8000/docs
+- Health check: http://localhost:8000/api/health
+
+## Test
+
+```bash
+pytest -v
+```
+
+SQLite is configured with `DATABASE_URL=sqlite:///./hotel_booking.db` by default. The database file is created automatically when FastAPI starts.
+
+## Database models
+
+The initial application models are in `app/models`:
+
+- `User` with customer/hotel-owner roles
+- `Hotel` owned by a user
+- `Room` belonging to a hotel
+- `Amenity` with a many-to-many relationship to hotels
+
+Run `pytest -v` to verify database connectivity and model relationships. Use FastAPI startup or `create_db_and_tables()` to create the tables.
+
+## Authentication
+
+- `POST /api/auth/register` creates a customer or hotel owner.
+- `POST /api/auth/login` returns a bearer JWT.
+- Protected routes use `get_current_user` from `app.api.routes.auth`.
+- Role checks use `require_roles(UserRole.HOTEL_OWNER)` or the required role set.
+
+Send tokens as `Authorization: Bearer <token>`.
+
+Run `pytest -v` to verify registration, login, password rejection, and role authorization.
+
+## Hotel CRUD
+
+- `GET /api/hotels` lists hotels publicly.
+- `GET /api/hotels/{hotel_id}` gets public hotel details.
+- `GET /api/hotels/mine` lists hotels owned by the authenticated hotel owner.
+- `POST /api/hotels` creates a hotel for the authenticated hotel owner.
+- `PUT /api/hotels/{hotel_id}` updates only the authenticated owner's hotel.
+- `DELETE /api/hotels/{hotel_id}` deletes only the authenticated owner's hotel.
+
+Run `pytest tests/test_hotels.py -v` to verify CRUD and owner-level authorization.
+
+## Hotel search
+
+`GET /api/hotels` supports:
+
+- `location` - partial, case-insensitive location match
+- `min_price` - minimum room price
+- `max_price` - maximum room price
+- `min_capacity` - minimum guest capacity of a matching room
+- `amenity_ids` - repeated amenity ID parameters; all selected amenities are required
+
+Example:
+
+```text
+/api/hotels?location=goa&min_price=3000&max_price=6000&min_capacity=3&amenity_ids=1&amenity_ids=2
+```
+
+Run `pytest tests/test_hotel_search.py -v` to verify the filters.
+
+## Room availability
+
+`GET /api/hotels/{hotel_id}/rooms/{room_id}/availability` accepts:
+
+- `check_in` - ISO date such as `2027-01-10`
+- `check_out` - ISO date after `check_in`
+- `rooms_requested` - number of rooms requested, default `1`
+
+Confirmed bookings overlap when `existing.check_in < check_out` and `existing.check_out > check_in`. Cancelled bookings are excluded. Checkout and next check-in on the same date do not overlap.
+
+Run `pytest tests/test_availability.py -v` to verify availability and overlap behavior.
+
+## Booking APIs
+
+- `POST /api/bookings` creates a booking for the authenticated customer.
+- `GET /api/bookings` lists the authenticated customer's booking history.
+- `GET /api/bookings/{booking_id}` gets details for the authenticated customer's booking.
+
+Creation validates room availability and overlap before inserting the booking. The response includes simulated total price calculated as nightly price × nights × rooms requested.
+
+Run `pytest tests/test_bookings.py -v` to verify booking creation, history, details, overlap rejection, and customer ownership.
+
+## Booking cancellation and refunds
+
+- `POST /api/bookings/{booking_id}/cancel` cancels a confirmed booking before check-in.
+- `GET /api/bookings/{booking_id}/refund` returns the simulated refund status and amount.
+
+The learning refund policy is:
+
+- 7 or more days before check-in: 100% refund
+- 2-6 days before check-in: 50% refund
+- Less than 2 days before check-in or at/after check-in: no refund
+
+Refunds are simulated and marked completed immediately. Run `pytest tests/test_bookings.py -v` for cancellation and refund verification.
+
+## Rooms and amenities
+
+- `GET/POST /api/hotels/{hotel_id}/rooms`
+- `PUT/DELETE /api/hotels/{hotel_id}/rooms/{room_id}`
+- `GET/POST /api/amenities`
+- `PUT/DELETE /api/amenities/{amenity_id}`
+- `GET/PUT /api/hotels/{hotel_id}/amenities`
+
+Room and amenity mutations require a hotel-owner JWT. Amenity assignment is limited to the authenticated hotel's owner.
+
+Run `pytest tests/test_rooms_amenities.py -v` to verify room CRUD, amenity CRUD, assignments, and authorization.

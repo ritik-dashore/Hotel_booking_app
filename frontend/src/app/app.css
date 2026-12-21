@@ -1,0 +1,60 @@
+ :host {
+  display: block;
+  min-height: 100dvh;
+}
+
+.topbar {
+  height: 76px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 24px;
+  border-bottom: 1px solid rgba(24, 50, 43, 0.08);
+}
+
+.brand,
+nav a,
+.sign-in {
+  color: #18322b;
+  text-decoration: none;
+}
+
+.brand {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+nav {
+  display: flex;
+  gap: 28px;
+}
+
+nav a {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.sign-in {
+  justify-self: end;
+  border: 1px solid #18322b;
+  border-radius: 6px;
+  padding: 9px 14px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+@media (max-width: 680px) {
+  .topbar {
+    grid-template-columns: 1fr auto;
+  }
+
+  nav {
+    display: none;
+  }
+}

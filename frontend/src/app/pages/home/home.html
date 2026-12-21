@@ -1,0 +1,21 @@
+<section class="hero">
+  <p class="eyebrow">AI-powered hotel marketplace</p>
+  <h1>Find a stay that fits.</h1>
+  <p class="subtitle">Search hotels, compare rooms, and get policy help before you book.</p>
+
+  <form class="search-panel" aria-label="Hotel search" [formGroup]="searchForm" (ngSubmit)="search()">
+    <label>
+      Destination
+      <input type="text" formControlName="location" placeholder="City or hotel" />
+    </label>
+    <label>
+      Check in
+      <input type="date" />
+    </label>
+    <label>
+      Check out
+      <input type="date" />
+    </label>
+    <button type="submit">Search hotels</button>
+  </form>
+</section>

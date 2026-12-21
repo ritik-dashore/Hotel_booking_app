@@ -1,0 +1,19 @@
+<header class="topbar">
+  <a class="brand" routerLink="/">StayWise</a>
+  <nav aria-label="Primary navigation">
+    <a routerLink="/hotels">Hotels</a>
+    @if (auth.role() !== 'hotel_owner') {
+      <a routerLink="/bookings">My bookings</a>
+    }
+    @if (auth.isHotelOwner()) {
+      <a routerLink="/owner/dashboard">Owner portal</a>
+    }
+  </nav>
+  @if (auth.isAuthenticated()) {
+    <button class="sign-in" type="button" (click)="logout()">Sign out</button>
+  } @else {
+    <a class="sign-in" routerLink="/login">Sign in</a>
+  }
+</header>
+
+<router-outlet />

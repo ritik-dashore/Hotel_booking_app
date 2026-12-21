@@ -1,0 +1,69 @@
+<main class="booking-page">
+  <section class="booking-panel">
+    <a class="back-link" routerLink="/hotels">Back to hotels</a>
+    <p class="eyebrow">Booking review</p>
+    <h1>Confirm your stay</h1>
+
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <div class="summary-grid">
+        <label>
+          Hotel
+          <input type="text" formControlName="hotel_name" readonly />
+        </label>
+        <label>
+          Room
+          <input type="text" formControlName="room_name" readonly />
+        </label>
+        <label>
+          Check in
+          <input
+            type="date"
+            formControlName="check_in"
+            [min]="today"
+            [attr.aria-invalid]="submitAttempted() && (form.controls.check_in.invalid || form.controls.check_in.value < today)"
+            (input)="bookingDetailsChanged()"
+          />
+          @if (submitAttempted() && form.controls.check_in.hasError('required')) {
+            <span class="error" role="alert">Select a check-in date.</span>
+          }
+          @if (submitAttempted() && form.controls.check_in.value && form.controls.check_in.value < today) {
+            <span class="error" role="alert">Check-in cannot be in the past.</span>
+          }
+        </label>
+        <label>
+          Check out
+          <input
+            type="date"
+            formControlName="check_out"
+            [min]="form.controls.check_in.value || today"
+            [attr.aria-invalid]="submitAttempted() && form.controls.check_out.invalid"
+            (input)="bookingDetailsChanged()"
+          />
+          @if (submitAttempted() && form.controls.check_out.hasError('required')) {
+            <span class="error" role="alert">Select a check-out date.</span>
+          }
+          @if (submitAttempted() && form.controls.check_in.value && form.controls.check_out.value && form.controls.check_out.value <= form.controls.check_in.value) {
+            <span class="error" role="alert">Check-out must be after check-in.</span>
+          }
+        </label>
+        <label>
+          Rooms
+          <input type="number" min="1" step="1" formControlName="rooms_booked" (input)="bookingDetailsChanged()" />
+        </label>
+      </div>
+
+      @if (errorMessage()) {
+        <p class="error">{{ errorMessage() }}</p>
+      }
+
+      <label class="confirm-row">
+        <input type="checkbox" (change)="confirmed.set($any($event.target).checked)" />
+        I confirm the hotel, room, dates, and room quantity.
+      </label>
+
+      <button type="submit" [disabled]="loading() || !confirmed()">
+        {{ loading() ? 'Creating booking...' : 'Confirm booking' }}
+      </button>
+    </form>
+  </section>
+</main>

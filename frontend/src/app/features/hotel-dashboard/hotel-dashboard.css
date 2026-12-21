@@ -1,0 +1,190 @@
+.dashboard {
+  min-height: calc(100dvh - 76px);
+  max-width: 1120px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 28px;
+  padding: 32px 24px 64px;
+}
+
+.dashboard-sidebar {
+  border-right: 1px solid #dce5df;
+  padding-right: 20px;
+}
+
+.eyebrow {
+  margin: 0 0 6px;
+  color: #b64b35;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.dashboard-sidebar h1,
+.section-heading h2,
+.management-card h3 {
+  margin: 0;
+  color: #18322b;
+}
+
+.dashboard-sidebar h1 {
+  margin-bottom: 24px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 2rem;
+}
+
+.dashboard-sidebar nav {
+  display: grid;
+  gap: 6px;
+}
+
+.dashboard-sidebar button {
+  min-height: 42px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #51665f;
+  text-align: left;
+  padding: 0 12px;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.dashboard-sidebar button.active {
+  background: #18322b;
+  color: #fff;
+}
+
+.dashboard-content {
+  min-width: 0;
+}
+
+.hotel-selector {
+  display: grid;
+  gap: 6px;
+  max-width: 360px;
+  margin-bottom: 24px;
+  color: #51665f;
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+
+.hotel-selector select,
+.compact-form input {
+  min-height: 42px;
+  border: 1px solid #dde5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #18322b;
+  padding: 0 10px;
+  font: inherit;
+}
+
+.section-heading {
+  margin-bottom: 16px;
+}
+
+.section-heading h2 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 2rem;
+}
+
+.compact-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.4fr auto;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.room-form {
+  grid-template-columns: 1fr 1fr 0.7fr 0.7fr 0.9fr auto;
+}
+
+.compact-form button,
+.management-card button {
+  min-height: 42px;
+  border: 0;
+  border-radius: 6px;
+  background: #18322b;
+  color: #fff;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.card-list {
+  display: grid;
+  gap: 10px;
+}
+
+.management-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 16px;
+  border: 1px solid #dce5df;
+  border-radius: 8px;
+  background: #fff;
+  padding: 16px;
+}
+
+.management-card h3 {
+  margin: 4px 0;
+}
+
+.management-card p {
+  margin: 4px 0;
+  color: #51665f;
+}
+
+.location {
+  color: #b64b35 !important;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.management-card button {
+  background: #fff;
+  border: 1px solid #a33c2b;
+  color: #a33c2b;
+}
+
+.status {
+  width: fit-content;
+  border-radius: 999px;
+  background: #dbeee3;
+  color: #28704f !important;
+  padding: 6px 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.error,
+.state {
+  font-size: 0.84rem;
+}
+
+.error { color: #a33c2b; }
+.state { color: #51665f; }
+
+@media (max-width: 900px) {
+  .dashboard { grid-template-columns: 1fr; }
+  .dashboard-sidebar { border-right: 0; border-bottom: 1px solid #dce5df; padding: 0 0 16px; }
+  .dashboard-sidebar nav { grid-template-columns: repeat(3, 1fr); }
+  .compact-form,
+  .room-form { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 560px) {
+  .compact-form,
+  .room-form,
+  .management-card { grid-template-columns: 1fr; }
+  .management-card button { width: 100%; }
+}

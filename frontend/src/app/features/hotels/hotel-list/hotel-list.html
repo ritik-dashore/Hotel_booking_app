@@ -1,0 +1,79 @@
+<main class="search-page">
+  <aside class="filters">
+    <div class="filter-heading">
+      <h2>Filters</h2>
+      <button type="button" (click)="reset()">Clear</button>
+    </div>
+
+    <form [formGroup]="filters" (ngSubmit)="search()">
+      <label>
+        Location
+        <input type="text" formControlName="location" placeholder="City or area" />
+      </label>
+
+      <div class="price-row">
+        <label>
+          Min price
+          <input type="number" formControlName="min_price" min="0" />
+        </label>
+        <label>
+          Max price
+          <input type="number" formControlName="max_price" min="0" />
+        </label>
+      </div>
+
+      <label>
+        Guests
+        <input type="number" formControlName="min_capacity" min="1" step="1" />
+      </label>
+
+      <fieldset>
+        <legend>Amenities</legend>
+        @for (amenity of amenities(); track amenity.id) {
+          <label class="checkbox-row">
+            <input
+              type="checkbox"
+              [checked]="selectedAmenityIds.has(amenity.id)"
+              (change)="toggleAmenity(amenity.id, $any($event.target).checked)"
+            />
+            {{ amenity.name }}
+          </label>
+        }
+      </fieldset>
+
+      <button class="apply-button" type="submit">Apply filters</button>
+    </form>
+  </aside>
+
+  <section class="results">
+    <header>
+      <p class="eyebrow">Available stays</p>
+      <h1>Hotels</h1>
+    </header>
+
+    @if (loading()) {
+      <p class="state">Loading hotels...</p>
+    } @else if (errorMessage()) {
+      <p class="state error">{{ errorMessage() }}</p>
+    } @else if (hotels().length === 0) {
+      <p class="state">No hotels match these filters.</p>
+    } @else {
+      <p class="result-count">{{ hotels().length }} properties</p>
+      <div class="hotel-grid">
+        @for (hotel of hotels(); track hotel.id) {
+          <article class="hotel-card">
+            <div class="hotel-image" aria-hidden="true">
+              <span>{{ hotel.name.charAt(0) }}</span>
+            </div>
+            <div class="hotel-content">
+              <p class="location">{{ hotel.location }}</p>
+              <h2>{{ hotel.name }}</h2>
+              <p class="description">{{ hotel.description || 'Comfortable stays with flexible booking options.' }}</p>
+              <a [routerLink]="['/hotels', hotel.id]">View hotel</a>
+            </div>
+          </article>
+        }
+      </div>
+    }
+  </section>
+</main>

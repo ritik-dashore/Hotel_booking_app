@@ -1,0 +1,108 @@
+<main class="dashboard">
+  <aside class="dashboard-sidebar">
+    <p class="eyebrow">Owner workspace</p>
+    <h1>Dashboard</h1>
+    <nav>
+      <button type="button" [class.active]="activeTab() === 'hotels'" (click)="setTab('hotels')">Hotels</button>
+      <button type="button" [class.active]="activeTab() === 'rooms'" (click)="setTab('rooms')">Rooms</button>
+      <button type="button" [class.active]="activeTab() === 'bookings'" (click)="setTab('bookings')">Bookings</button>
+    </nav>
+  </aside>
+
+  <section class="dashboard-content">
+    @if (errorMessage()) {
+      <p class="error">{{ errorMessage() }}</p>
+    }
+
+    @if (loading()) {
+      <p class="state">Loading dashboard...</p>
+    } @else {
+      @if (hotels().length) {
+        <label class="hotel-selector">
+          Selected hotel
+          <select [value]="selectedHotelId()" (change)="selectHotel(+$any($event.target).value)">
+            @for (hotel of hotels(); track hotel.id) {
+              <option [value]="hotel.id">{{ hotel.name }}</option>
+            }
+          </select>
+        </label>
+      }
+
+      @if (activeTab() === 'hotels') {
+        <section>
+          <div class="section-heading">
+            <div><p class="eyebrow">Properties</p><h2>Hotels</h2></div>
+          </div>
+
+          <form class="compact-form" [formGroup]="hotelForm" (ngSubmit)="createHotel()">
+            <input type="text" formControlName="name" placeholder="Hotel name" />
+            <input type="text" formControlName="location" placeholder="Location" />
+            <input type="text" formControlName="description" placeholder="Description" />
+            <button type="submit">Add hotel</button>
+          </form>
+
+          <div class="card-list">
+            @for (hotel of hotels(); track hotel.id) {
+              <article class="management-card">
+                <div><p class="location">{{ hotel.location }}</p><h3>{{ hotel.name }}</h3><p>{{ hotel.description || 'No description' }}</p></div>
+                <button type="button" (click)="deleteHotel(hotel)">Delete</button>
+              </article>
+            } @empty {
+              <p class="state">No hotels yet.</p>
+            }
+          </div>
+        </section>
+      }
+
+      @if (activeTab() === 'rooms') {
+        <section>
+          <div class="section-heading"><div><p class="eyebrow">Inventory</p><h2>Rooms</h2></div></div>
+
+          @if (!selectedHotelId()) {
+            <p class="state">Select or create a hotel first.</p>
+          } @else {
+            <form class="compact-form room-form" [formGroup]="roomForm" (ngSubmit)="createRoom()">
+              <input type="text" formControlName="name" placeholder="Room name" />
+              <input type="text" formControlName="category" placeholder="Category" />
+              <input type="number" formControlName="capacity" min="1" placeholder="Capacity" />
+              <input type="number" formControlName="quantity" min="1" placeholder="Quantity" />
+              <input type="number" formControlName="price_per_night" min="1" placeholder="Price/night" />
+              <button type="submit">Add room</button>
+            </form>
+
+            <div class="card-list">
+              @for (room of rooms(); track room.id) {
+                <article class="management-card">
+                  <div><p class="location">{{ room.category }}</p><h3>{{ room.name }}</h3><p>Capacity {{ room.capacity }} · Quantity {{ room.quantity }} · {{ room.price_per_night }} / night</p></div>
+                  <button type="button" (click)="deleteRoom(room)">Delete</button>
+                </article>
+              } @empty {
+                <p class="state">No rooms yet.</p>
+              }
+            </div>
+          }
+        </section>
+      }
+
+      @if (activeTab() === 'bookings') {
+        <section>
+          <div class="section-heading"><div><p class="eyebrow">Reservations</p><h2>Bookings</h2></div></div>
+          @if (!selectedHotelId()) {
+            <p class="state">Select or create a hotel first.</p>
+          } @else if (bookings().length === 0) {
+            <p class="state">No bookings for this hotel.</p>
+          } @else {
+            <div class="card-list">
+              @for (booking of bookings(); track booking.id) {
+                <article class="management-card">
+                  <div><p class="location">Booking #{{ booking.id }}</p><h3>{{ booking.room_name }}</h3><p>{{ booking.check_in }} to {{ booking.check_out }} · {{ booking.rooms_booked }} room(s)</p></div>
+                  <p class="status">{{ booking.status }}</p>
+                </article>
+              }
+            </div>
+          }
+        </section>
+      }
+    }
+  </section>
+</main>

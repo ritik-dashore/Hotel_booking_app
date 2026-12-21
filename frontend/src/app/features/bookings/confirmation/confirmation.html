@@ -1,0 +1,28 @@
+<main class="confirmation-page">
+  @if (loading()) {
+    <p class="state">Loading confirmation...</p>
+  } @else if (errorMessage()) {
+    <p class="state error">{{ errorMessage() }}</p>
+  } @else if (booking(); as booking) {
+    <section class="confirmation-card">
+      <div class="status-mark">✓</div>
+      <p class="eyebrow">Booking confirmed</p>
+      <h1>Thank you for your stay</h1>
+      <p class="booking-number">Confirmation number <strong>#{{ booking.id }}</strong></p>
+
+      <dl>
+        <div><dt>Hotel</dt><dd>{{ booking.hotel_name }}</dd></div>
+        <div><dt>Room</dt><dd>{{ booking.room_name }}</dd></div>
+        <div><dt>Dates</dt><dd>{{ booking.check_in }} to {{ booking.check_out }}</dd></div>
+        <div><dt>Rooms</dt><dd>{{ booking.rooms_booked }}</dd></div>
+        <div><dt>Total</dt><dd>{{ booking.total_price }}</dd></div>
+        <div><dt>Status</dt><dd>{{ booking.status }}</dd></div>
+      </dl>
+
+      <div class="actions">
+        <a routerLink="/bookings">View bookings</a>
+        <a routerLink="/hotels">Find another hotel</a>
+      </div>
+    </section>
+  }
+</main>
