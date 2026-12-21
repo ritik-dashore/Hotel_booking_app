@@ -124,8 +124,9 @@ Refunds are simulated and marked completed immediately. Run `pytest tests/test_b
 - `GET/POST /api/amenities`
 - `PUT/DELETE /api/amenities/{amenity_id}`
 - `GET/PUT /api/hotels/{hotel_id}/amenities`
-- `POST /api/hotels/{hotel_id}/documents` uploads an owner-only PDF, DOCX, or TXT file.
+- `POST /api/hotels/{hotel_id}/documents` uploads an owner-only PDF, DOCX, or TXT file and extracts its text.
 - `GET /api/hotels/{hotel_id}/documents` lists uploaded document metadata for the owning hotel owner.
+- `GET /api/hotels/{hotel_id}/documents/{document_id}/text` returns extracted text to the owning hotel owner.
 
 Room and amenity mutations require a hotel-owner JWT. Amenity assignment is limited to the authenticated hotel's owner.
 
@@ -148,7 +149,9 @@ curl http://localhost:8000/api/hotels/1/documents \
 
 ## Hotel documents
 
-Hotel owners can upload PDF, DOCX, and TXT documents for hotels they own. Files are stored under `UPLOAD_DIR` (default: `backend/uploads`) with generated storage names; the original filename and file metadata are recorded in SQLite for later RAG processing. The default upload size limit is 10 MiB and can be changed with `UPLOAD_MAX_BYTES`. Docker Compose stores files in `/app/uploads`, backed by the persistent `upload_data` volume.
+Hotel owners can upload PDF, DOCX, and TXT documents for hotels they own. PDF text is extracted page-by-page with `pypdf`; DOCX paragraphs and tables are extracted with `python-docx`; TXT files are decoded as UTF-8 (including a UTF-8 BOM). Extracted text is normalized and saved in SQLite during upload. Invalid, encrypted, or textless documents are rejected with HTTP 422 before storage.
+
+Files are stored under `UPLOAD_DIR` (default: `backend/uploads`) with generated storage names; original filenames, file metadata, and extracted text are recorded in SQLite for later RAG processing. The default upload size limit is 10 MiB and can be changed with `UPLOAD_MAX_BYTES`. Docker Compose stores files in `/app/uploads`, backed by the persistent `upload_data` volume. Existing document tables are migrated at startup to add the nullable `extracted_text` column. When an older document record has no extracted text, requesting its text triggers extraction from the stored file.
 
 ```bash
 curl -X POST http://localhost:8000/api/hotels/1/documents \

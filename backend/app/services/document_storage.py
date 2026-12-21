@@ -44,3 +44,11 @@ def remove_stored_document(storage_key: str) -> None:
     if not document_path.is_relative_to(upload_dir):
         raise ValueError("Invalid document storage path")
     document_path.unlink(missing_ok=True)
+
+
+def read_stored_document(storage_key: str) -> bytes:
+    upload_dir = Path(get_settings().upload_dir).expanduser().resolve()
+    document_path = (upload_dir / storage_key).resolve()
+    if not document_path.is_relative_to(upload_dir):
+        raise ValueError("Invalid document storage path")
+    return document_path.read_bytes()

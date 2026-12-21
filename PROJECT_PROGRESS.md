@@ -2,7 +2,7 @@
 
 ## Current status
 
-Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through hotel search, customer booking, and an initial hotel-owner dashboard. The owner dashboard still needs additional management screens before Module 3.5 can be considered fully complete. Module 4.1 is implemented; document extraction, RAG, LangGraph, and final integration have not started.
+Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through hotel search, customer booking, and an initial hotel-owner dashboard. The owner dashboard still needs additional management screens before Module 3.5 can be considered fully complete. Modules 4.1 and 4.2 are implemented; chunking, embeddings, RAG, LangGraph, and final integration remain.
 
 ## Completed work
 
@@ -32,6 +32,7 @@ Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through
 - **3.4 Booking and cancellation UI:** explicit booking confirmation, booking details/history, cancellation, and refund status.
 - **3.5 Owner dashboard (partial):** owner hotel and room creation/deletion, hotel selection, and hotel booking list.
 - **4.1 Document upload/local storage:** hotel owners can upload PDF, DOCX, and TXT documents for hotels they own using the dashboard; metadata is stored in SQLite and files are written to local upload storage. Uploads are limited to 10 MiB by default.
+- **4.2 Document text extraction:** PDF, DOCX, and UTF-8 TXT text is extracted during upload and persisted in SQLite. Owners can retrieve extracted text through an owner-only API endpoint. Invalid, encrypted, or textless documents are rejected; pre-existing documents are extracted lazily when requested.
 
 ## Important files
 
@@ -81,6 +82,7 @@ All endpoints are prefixed with `/api`.
 | GET | `/hotels/{hotel_id}/rooms/{room_id}/availability` | Public | Check room availability for dates and quantity |
 | POST | `/hotels/{hotel_id}/documents` | Owning hotel owner | Upload PDF, DOCX, or TXT document (10 MiB default max) |
 | GET | `/hotels/{hotel_id}/documents` | Owning hotel owner | List hotel document metadata |
+| GET | `/hotels/{hotel_id}/documents/{document_id}/text` | Owning hotel owner | Retrieve extracted document text |
 | GET | `/hotels/{hotel_id}/bookings` | Owning hotel owner | List hotel's bookings |
 | POST | `/bookings` | Customer | Create booking |
 | GET | `/bookings` | Customer | List own bookings |
@@ -107,9 +109,9 @@ All endpoints are prefixed with `/api`.
 - Add amenity assignment/management UI to the owner dashboard; backend amenity endpoints are available.
 - Decide/implement owner cancellation-request handling if required; current dashboard only lists bookings and customer cancellation is direct.
 
-### Module 4.2 onward
+### Module 4.3 onward
 
-- Extract text from PDF, DOCX, and TXT documents; chunk text, generate Gemini embeddings, store/search Qdrant vectors, filter by hotel, generate RAG answers, and expose/test RAG APIs.
+- Chunk extracted text, generate Gemini embeddings, store/search Qdrant vectors, filter by hotel, generate RAG answers, and expose/test RAG APIs.
 
 ### Not started
 
@@ -126,4 +128,4 @@ Run from the project directory:
 (cd frontend && npm run build)
 ```
 
-Last verification: backend 34 tests passed; frontend 2 tests passed; Angular production build succeeded; both Docker images built; Docker Compose configuration parsed successfully. Backend tests emitted upstream Starlette/FastAPI deprecation warnings.
+Latest verification: all 36 backend tests passed, including 5 document upload/extraction tests; Python compilation and `git diff --check` passed; the backend Docker image built successfully. Backend tests emit upstream Starlette/FastAPI deprecation warnings. Previously, 2 frontend tests passed, the Angular production build succeeded, both Docker images built, and Docker Compose configuration parsed successfully.

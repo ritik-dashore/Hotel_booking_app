@@ -15,12 +15,21 @@ export class Home {
 
   readonly searchForm = this.formBuilder.nonNullable.group({
     location: '',
+    check_in: '',
+    check_out: '',
   });
 
   search(): void {
-    const location = this.searchForm.controls.location.value.trim();
+    const values = this.searchForm.getRawValue();
+    const location = values.location.trim();
     void this.router.navigate(['/hotels'], {
-      queryParams: location ? { location } : {},
+      queryParams: {
+        ...(location ? { location } : {}),
+        ...(values.check_in ? { check_in: values.check_in } : {}),
+        ...(values.check_out ? { check_out: values.check_out } : {}),
+      },
     });
   }
+
+  readonly today = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }

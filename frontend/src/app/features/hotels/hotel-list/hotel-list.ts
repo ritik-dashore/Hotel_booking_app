@@ -20,6 +20,8 @@ export class HotelList implements OnInit {
   readonly amenities = signal<Amenity[]>([]);
   readonly loading = signal(true);
   readonly errorMessage = signal('');
+  checkIn = '';
+  checkOut = '';
 
   readonly filters = this.formBuilder.nonNullable.group({
     location: '',
@@ -32,6 +34,8 @@ export class HotelList implements OnInit {
 
   ngOnInit(): void {
     const location = this.route.snapshot.queryParamMap.get('location') ?? '';
+    this.checkIn = this.route.snapshot.queryParamMap.get('check_in') ?? '';
+    this.checkOut = this.route.snapshot.queryParamMap.get('check_out') ?? '';
     this.filters.patchValue({ location });
 
     this.searchService.getAmenities().subscribe({

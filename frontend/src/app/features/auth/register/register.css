@@ -84,6 +84,12 @@ button:disabled {
   color: #a33c2b;
 }
 
+.field-error {
+  color: #a33c2b;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
 .success {
   color: #28704f;
 }

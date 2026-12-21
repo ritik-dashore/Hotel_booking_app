@@ -38,6 +38,10 @@ export class HotelDetail implements OnInit {
 
   ngOnInit(): void {
     const hotelId = Number(this.route.snapshot.paramMap.get('id'));
+    this.availabilityForm.patchValue({
+      check_in: this.route.snapshot.queryParamMap.get('check_in') ?? '',
+      check_out: this.route.snapshot.queryParamMap.get('check_out') ?? '',
+    });
 
     if (!Number.isInteger(hotelId) || hotelId <= 0) {
       this.errorMessage.set('Invalid hotel selection.');

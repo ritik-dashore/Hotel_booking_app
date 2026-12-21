@@ -13,6 +13,12 @@ def create_db_and_tables() -> None:
 
     if engine.dialect.name == "sqlite":
         table_names = set(inspect(engine).get_table_names())
+        if "hotel_documents" in table_names:
+            existing_columns = {column["name"] for column in inspect(engine).get_columns("hotel_documents")}
+            if "extracted_text" not in existing_columns:
+                with engine.begin() as connection:
+                    connection.execute(text("ALTER TABLE hotel_documents ADD COLUMN extracted_text TEXT"))
+
         if "bookings" in table_names:
             existing_columns = {column["name"] for column in inspect(engine).get_columns("bookings")}
             migrations = {

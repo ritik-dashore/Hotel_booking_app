@@ -2,7 +2,7 @@
 
 ## Project structure
 
-- `backend/`: FastAPI API with SQLAlchemy/SQLite, JWT authentication, hotels, rooms, amenities, availability, bookings, cancellations, simulated refunds, and owner hotel-document uploads.
+- `backend/`: FastAPI API with SQLAlchemy/SQLite, JWT authentication, hotels, rooms, amenities, availability, bookings, cancellations, simulated refunds, and owner hotel-document upload and text extraction.
 - `frontend/`: Angular UI for authentication, hotel discovery, availability, bookings, and the owner dashboard.
 - `PROJECT_PROGRESS.md`: implementation status, API inventory, and pending work.
 
@@ -47,7 +47,7 @@ Services:
 
 Persistent volumes: `sqlite_data`, `upload_data`, and `qdrant_data`. The frontend Nginx server proxies `/api` to the backend container so API calls stay same-origin.
 
-Hotel-owner documents (PDF, DOCX, TXT; 10 MiB default limit) are stored in the `upload_data` volume for Docker, or `backend/uploads` for local development.
+Hotel-owner documents (PDF, DOCX, TXT; 10 MiB default limit) are stored in the `upload_data` volume for Docker, or `backend/uploads` for local development. Text is extracted during upload and saved in SQLite. Owners can retrieve the extracted text through the document text API; chunking, embeddings, Qdrant storage, and RAG responses are not implemented yet.
 
 ## Verification
 

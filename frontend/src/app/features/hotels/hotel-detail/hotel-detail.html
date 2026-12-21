@@ -5,7 +5,14 @@
     <p class="state error">{{ errorMessage() }}</p>
   } @else if (hotel(); as hotel) {
     <header class="hotel-header">
-      <a class="back-link" routerLink="/hotels">Back to hotels</a>
+      <a
+        class="back-link"
+        routerLink="/hotels"
+        [queryParams]="{
+          check_in: availabilityForm.controls.check_in.value || null,
+          check_out: availabilityForm.controls.check_out.value || null
+        }"
+      >Back to hotels</a>
       <p class="eyebrow">{{ hotel.location }}</p>
       <h1>{{ hotel.name }}</h1>
       <p class="description">{{ hotel.description || 'Comfortable rooms and flexible stays.' }}</p>
