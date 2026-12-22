@@ -2,7 +2,7 @@
 
 ## Current status
 
-Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through hotel search, customer booking, and an initial hotel-owner dashboard. The owner dashboard still needs additional management screens before Module 3.5 can be considered fully complete. Modules 4.1 through 4.6 are implemented; Qdrant similarity search, RAG, LangGraph, and final integration remain.
+Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through hotel search, customer booking, and an initial hotel-owner dashboard. The owner dashboard still needs additional management screens before Module 3.5 can be considered fully complete. Modules 4.1 through 4.9 are implemented; LangGraph and final integration remain.
 
 ## Completed work
 
@@ -36,7 +36,10 @@ Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through
 - **4.3 Text cleaning and recursive character splitting:** extracted text can be cleaned of control characters and excess whitespace while preserving paragraphs, then split into overlapping chunks using LangChain's recursive character splitter. Defaults are 1,000 characters with 200 characters of overlap.
 - **4.4 Gemini embeddings:** backend service generates ordered `gemini-embedding-001` vectors for text batches using `RETRIEVAL_DOCUMENT` or `RETRIEVAL_QUERY`, defaulting to 768 dimensions and 32 inputs per API call. Credentials come from `GEMINI_API_KEY`.
 - **4.5 Qdrant collection setup:** backend connects to Qdrant at startup and creates the configured `hotel_documents` collection with cosine distance and the configured Gemini vector dimension. Existing mismatched collection configurations stop startup instead of being destructively replaced. Compose waits for Qdrant health; local backend development requires Qdrant to be started separately.
-- **4.6 Hotel-specific chunk storage:** uploads are cleaned/split, embedded with Gemini, and upserted into Qdrant with `hotel_id`, `document_id`, `chunk_index`, and chunk text payload metadata. Deterministic point IDs make document reindexing idempotent. Owners can reindex older uploads through an owner-only endpoint; similarity search remains pending.
+- **4.6 Hotel-specific chunk storage:** uploads are cleaned/split, embedded with Gemini, and upserted into Qdrant with `hotel_id`, `document_id`, `chunk_index`, and chunk text payload metadata. Deterministic point IDs make document reindexing idempotent. Owners can reindex older uploads through an owner-only endpoint.
+- **4.7 Hotel-specific similarity search:** customer policy queries are embedded with Gemini's `RETRIEVAL_QUERY` task type and searched in Qdrant using a `hotel_id` filter. The public search endpoint returns the best-matching chunks and scores, with validated query/limit input and service-unavailable handling for Gemini/Qdrant failures.
+- **4.8 RAG prompt and answer generation:** retrieved passages and the customer question are serialized into a structured prompt with source IDs. Gemini is instructed to answer only from policy excerpts, avoid inventing details, treat question/context as data, and disclose missing or conflicting policy details. `GEMINI_GENERATION_MODEL` selects the generation model; empty retrieval returns a fixed no-policy-found response without invoking Gemini.
+- **4.9 RAG API and tests:** `POST /api/hotels/{hotel_id}/documents/answer` returns the generated answer and its retrieved source passages. Prompt construction, mocked Gemini generation, empty retrieval, validation, and API error responses are covered by backend tests.
 
 ## Important files
 
@@ -117,9 +120,9 @@ All endpoints are prefixed with `/api`.
 - Add amenity assignment/management UI to the owner dashboard; backend amenity endpoints are available.
 - Decide/implement owner cancellation-request handling if required; current dashboard only lists bookings and customer cancellation is direct.
 
-### Module 4.7 onward
+### Module 5 onward
 
-- Search vectors in Qdrant with hotel metadata filters, generate RAG answers, and expose/test RAG APIs.
+- Implement the LangGraph agent, service-function tools, explicit action confirmation, human handoff, and tests.
 
 ### Not started
 

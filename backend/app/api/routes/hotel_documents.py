@@ -10,19 +10,26 @@ from app.models.user import User, UserRole
 from app.schemas.hotel_document import (
     HotelDocumentIndexResponse,
     HotelDocumentResponse,
+    HotelDocumentAnswerResponse,
+    HotelDocumentSearchRequest,
+    HotelDocumentSearchResultResponse,
     HotelDocumentTextResponse,
 )
 from app.services.document_extraction import DocumentExtractionError
 from app.services.document_storage import UnsupportedDocumentTypeError
 from app.services.hotel_document_service import (
     HotelDocumentExtractionNotFoundError,
+    HotelDocumentAnswerError,
     HotelDocumentForbiddenError,
     HotelDocumentIndexingError,
     HotelDocumentNotFoundError,
+    HotelDocumentSearchError,
     create_hotel_document,
+    answer_hotel_policy_question,
     get_hotel_document_text,
     index_hotel_document,
     list_hotel_documents,
+    search_hotel_documents,
 )
 
 router = APIRouter(prefix="/hotels/{hotel_id}/documents", tags=["hotel documents"])
@@ -103,6 +110,34 @@ def index_document(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
     except HotelDocumentForbiddenError:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not own this hotel")
+
+
+@router.post("/search", response_model=list[HotelDocumentSearchResultResponse])
+def search_hotel_policy_documents(
+    hotel_id: int,
+    request: HotelDocumentSearchRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        return search_hotel_documents(db, hotel_id, request.query.strip(), request.limit)
+    except HotelDocumentNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hotel not found")
+    except HotelDocumentSearchError as error:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)) from error
+
+
+@router.post("/answer", response_model=HotelDocumentAnswerResponse)
+def answer_hotel_policy_question_route(
+    hotel_id: int,
+    request: HotelDocumentSearchRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        return answer_hotel_policy_question(db, hotel_id, request.query, request.limit)
+    except HotelDocumentNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hotel not found")
+    except (HotelDocumentSearchError, HotelDocumentAnswerError) as error:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)) from error
 
 
 @router.get("/{document_id}/text", response_model=HotelDocumentTextResponse)

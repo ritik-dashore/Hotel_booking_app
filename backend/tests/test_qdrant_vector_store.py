@@ -12,6 +12,7 @@ from app.services.qdrant_vector_store import (
     ensure_vector_collection,
     store_document_chunks,
     delete_document_chunks,
+    search_hotel_document_chunks,
 )
 
 
@@ -158,3 +159,28 @@ def test_store_document_chunks_validates_text_vector_pairs(monkeypatch):
         store_document_chunks(1, 2, ["a", "b"], [[0.1, 0.2]], client=client)
     with pytest.raises(ValueError, match="Embedding dimensions"):
         store_document_chunks(1, 2, ["a"], [[0.1]], client=client)
+
+
+def test_search_hotel_document_chunks_filters_results_by_hotel_and_limit(monkeypatch):
+    client = QdrantClient(":memory:")
+    monkeypatch.setattr(get_settings(), "gemini_embedding_dimensions", 3)
+    monkeypatch.setattr(get_settings(), "qdrant_collection_name", "hotel_documents")
+    client.create_collection(
+        collection_name="hotel_documents",
+        vectors_config=VectorParams(size=3, distance=Distance.COSINE),
+    )
+    store_document_chunks(12, 34, ["matching policy"], [[1.0, 0.0, 0.0]], client=client)
+    store_document_chunks(12, 35, ["second policy"], [[0.9, 0.1, 0.0]], client=client)
+    store_document_chunks(13, 36, ["other hotel's policy"], [[1.0, 0.0, 0.0]], client=client)
+
+    matches = search_hotel_document_chunks(
+        12,
+        [1.0, 0.0, 0.0],
+        limit=1,
+        client=client,
+    )
+
+    assert len(matches) == 1
+    assert matches[0].payload["hotel_id"] == 12
+    assert matches[0].payload["document_id"] == 34
+    assert matches[0].payload["text"] == "matching policy"

@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -9,9 +11,11 @@ from app.services.document_extraction import extract_document_text
 from app.services.document_storage import read_stored_document, remove_stored_document, store_hotel_document
 from app.services.document_text_processing import split_text
 from app.services.gemini_embeddings import GeminiEmbeddingError, generate_embeddings
+from app.services.gemini_rag import GeminiResponseGenerationError, generate_hotel_policy_answer
 from app.services.qdrant_vector_store import (
     QdrantVectorStoreError,
     delete_document_chunks,
+    search_hotel_document_chunks,
     store_document_chunks,
 )
 
@@ -32,6 +36,28 @@ class HotelDocumentIndexingError(Exception):
     pass
 
 
+class HotelDocumentSearchError(Exception):
+    pass
+
+
+class HotelDocumentAnswerError(Exception):
+    pass
+
+
+@dataclass
+class HotelDocumentSearchResult:
+    document_id: int
+    chunk_index: int
+    text: str
+    score: float
+
+
+@dataclass
+class HotelDocumentAnswer:
+    answer: str
+    sources: list[HotelDocumentSearchResult]
+
+
 def _index_document_chunks(hotel_id: int, document_id: int, text: str) -> int:
     chunks = split_text(text)
     if not chunks:
@@ -50,6 +76,71 @@ def _index_document_chunks(hotel_id: int, document_id: int, text: str) -> int:
         raise HotelDocumentIndexingError(str(error)) from error
 
     return len(chunks)
+
+
+def search_hotel_documents(
+    db: Session,
+    hotel_id: int,
+    query: str,
+    limit: int = 5,
+) -> list[HotelDocumentSearchResult]:
+    if db.get(Hotel, hotel_id) is None:
+        raise HotelDocumentNotFoundError
+
+    try:
+        query_embeddings = generate_embeddings([query], task_type="RETRIEVAL_QUERY")
+        if len(query_embeddings) != 1:
+            raise HotelDocumentSearchError("Gemini returned an unexpected number of query embeddings")
+    except GeminiEmbeddingError as error:
+        raise HotelDocumentSearchError(str(error)) from error
+    except HotelDocumentSearchError:
+        raise
+    except Exception as error:
+        raise HotelDocumentSearchError("Gemini query embedding could not be generated") from error
+
+    try:
+        matches = search_hotel_document_chunks(hotel_id, query_embeddings[0], limit=limit)
+    except (QdrantVectorStoreError, ValueError) as error:
+        raise HotelDocumentSearchError(str(error)) from error
+
+    results: list[HotelDocumentSearchResult] = []
+    for match in matches:
+        payload = match.payload
+        if not payload or payload.get("hotel_id") != hotel_id:
+            raise HotelDocumentSearchError("Qdrant returned a chunk for a different hotel")
+        if not isinstance(payload.get("document_id"), int):
+            raise HotelDocumentSearchError("Qdrant returned a chunk without valid document metadata")
+        if not isinstance(payload.get("chunk_index"), int) or not isinstance(payload.get("text"), str):
+            raise HotelDocumentSearchError("Qdrant returned a chunk with invalid text metadata")
+        results.append(
+            HotelDocumentSearchResult(
+                document_id=payload["document_id"],
+                chunk_index=payload["chunk_index"],
+                text=payload["text"],
+                score=match.score,
+            )
+        )
+    return results
+
+
+def answer_hotel_policy_question(
+    db: Session,
+    hotel_id: int,
+    question: str,
+    limit: int = 5,
+) -> HotelDocumentAnswer:
+    sources = search_hotel_documents(db, hotel_id, question, limit)
+    if not sources:
+        return HotelDocumentAnswer(
+            answer="I couldn't find this information in the hotel's uploaded policy documents.",
+            sources=[],
+        )
+
+    try:
+        answer = generate_hotel_policy_answer(question, sources)
+    except GeminiResponseGenerationError as error:
+        raise HotelDocumentAnswerError(str(error)) from error
+    return HotelDocumentAnswer(answer=answer, sources=sources)
 
 
 def list_hotel_documents(db: Session, owner: User, hotel_id: int) -> list[HotelDocument]:

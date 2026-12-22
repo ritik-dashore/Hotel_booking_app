@@ -9,6 +9,7 @@ from qdrant_client.http.models import (
     FilterSelector,
     MatchValue,
     PointStruct,
+    ScoredPoint,
     VectorParams,
 )
 
@@ -115,6 +116,39 @@ def store_document_chunks(
                 "Failed to store document chunks in Qdrant and clean up its partial upsert"
             ) from cleanup_error
         raise QdrantVectorStoreError("Failed to store document chunks in Qdrant") from error
+    finally:
+        if owns_client:
+            qdrant.close()
+
+
+def search_hotel_document_chunks(
+    hotel_id: int,
+    query_embedding: Sequence[float],
+    limit: int = 5,
+    client: QdrantClient | None = None,
+) -> list[ScoredPoint]:
+    if limit <= 0:
+        raise ValueError("limit must be greater than zero")
+
+    settings = get_settings()
+    if len(query_embedding) != settings.gemini_embedding_dimensions:
+        raise ValueError("Embedding dimensions do not match GEMINI_EMBEDDING_DIMENSIONS")
+
+    owns_client = client is None
+    qdrant = client if client is not None else _create_client()
+    try:
+        response = qdrant.query_points(
+            collection_name=settings.qdrant_collection_name,
+            query=[float(value) for value in query_embedding],
+            query_filter=Filter(
+                must=[FieldCondition(key="hotel_id", match=MatchValue(value=hotel_id))]
+            ),
+            limit=limit,
+            with_payload=True,
+        )
+        return response.points
+    except Exception as error:
+        raise QdrantVectorStoreError("Failed to search hotel document chunks in Qdrant") from error
     finally:
         if owns_client:
             qdrant.close()

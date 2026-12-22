@@ -168,7 +168,7 @@ pytest tests/test_document_text_processing.py -v
 
 The backend service `app.services.gemini_embeddings.generate_embeddings()` accepts a sequence of text chunks and returns one float vector per input, in the same order. It uses `gemini-embedding-001`, `RETRIEVAL_DOCUMENT` task type, and 768 output dimensions by default. For customer question vectors, pass `task_type="RETRIEVAL_QUERY"`. Requests are sent in batches of 32 by default; batch size can be changed per call.
 
-Set `GEMINI_API_KEY` in `backend/.env` for local development. For Docker Compose, set it in the root `.env`; Compose forwards the key to the backend without putting it into the image. `GEMINI_EMBEDDING_MODEL` and `GEMINI_EMBEDDING_DIMENSIONS` optionally configure the model and vector size. Keep the key private and do not commit it.
+Set `GEMINI_API_KEY` in `backend/.env` for local development. For Docker Compose, set it in the root `.env`; Compose forwards the key to the backend without putting it into the image. `GEMINI_EMBEDDING_MODEL` and `GEMINI_EMBEDDING_DIMENSIONS` optionally configure the embedding model and vector size. `GEMINI_GENERATION_MODEL` configures the answer-generation model (default: `gemini-2.5-flash`). Keep the key private and do not commit it.
 
 Example from `backend/`:
 
@@ -188,7 +188,25 @@ For local development, start Qdrant before starting FastAPI:
 docker compose up -d qdrant
 ```
 
-Configure `QDRANT_URL` (default `http://localhost:6333`) and `QDRANT_COLLECTION_NAME` in `backend/.env` as needed. In Docker Compose the backend connects to `http://qdrant:6333` and waits for Qdrant's health check before starting. Qdrant data persists in the `qdrant_data` volume. The collection stores one point per text chunk. Each point includes `hotel_id`, `document_id`, `chunk_index`, and the chunk `text` in its payload. Point IDs are deterministic for each hotel/document/chunk index, so reindexing replaces the same document's points instead of duplicating them. Similarity search is not implemented yet.
+Configure `QDRANT_URL` (default `http://localhost:6333`) and `QDRANT_COLLECTION_NAME` in `backend/.env` as needed. In Docker Compose the backend connects to `http://qdrant:6333` and waits for Qdrant's health check before starting. Qdrant data persists in the `qdrant_data` volume. The collection stores one point per text chunk. Each point includes `hotel_id`, `document_id`, `chunk_index`, and the chunk `text` in its payload. Point IDs are deterministic for each hotel/document/chunk index, so reindexing replaces the same document's points instead of duplicating them.
+
+Customers can search the indexed documents for one hotel using `POST /api/hotels/{hotel_id}/documents/search`. The backend embeds the question as a `RETRIEVAL_QUERY` and filters Qdrant results by `hotel_id`; it returns up to five chunks by default (maximum 20), including each chunk's document ID, index, text, and similarity score. The endpoint is public so customers can ask about policies without an owner login. A valid `GEMINI_API_KEY` and running Qdrant service are required.
+
+```bash
+curl -X POST http://localhost:8000/api/hotels/1/documents/search \
+  -H "Content-Type: application/json" \
+  -d '{"query":"What is the cancellation policy?","limit":5}'
+```
+
+For a generated, policy-grounded answer, use `POST /api/hotels/{hotel_id}/documents/answer` with the same JSON body. The backend retrieves hotel-specific chunks, includes them with their document/chunk identifiers in a structured prompt, and asks Gemini to answer only from those excerpts. The response includes both `answer` and `sources`. If no chunks match, it returns a fixed “not found in uploaded policies” answer without asking Gemini to generate one.
+
+```bash
+curl -X POST http://localhost:8000/api/hotels/1/documents/answer \
+  -H "Content-Type: application/json" \
+  -d '{"query":"What is the cancellation policy?","limit":5}'
+```
+
+Gemini generation requires `GEMINI_API_KEY`; generation failures return HTTP 503. The prompt instructs the model not to invent policy details, to treat question and excerpts as data rather than instructions, and to disclose missing or conflicting information. Tests mock Gemini and do not make network calls.
 
 The collection can be checked in Qdrant's dashboard at `http://localhost:6333/dashboard` or through `GET http://localhost:6333/collections`.
 

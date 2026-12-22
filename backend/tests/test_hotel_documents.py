@@ -1,5 +1,6 @@
 from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from docx import Document
@@ -17,7 +18,11 @@ from app.database.session import Base
 from app.main import app
 from app.models import Hotel, HotelDocument, User, UserRole
 from app.services import hotel_document_service
-from app.services.hotel_document_service import HotelDocumentIndexingError
+from app.services.hotel_document_service import (
+    HotelDocumentAnswerError,
+    HotelDocumentIndexingError,
+    HotelDocumentSearchError,
+)
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
@@ -274,6 +279,210 @@ def test_index_document_chunks_passes_split_text_vectors_and_metadata(monkeypatc
         "chunks": ["policy chunk 1", "policy chunk 2"],
         "embeddings": [[0.1], [0.2]],
     }
+
+
+def test_customer_can_search_hotel_policy_documents(client_and_upload_dir, monkeypatch):
+    client, _ = client_and_upload_dir
+    embedding_calls = []
+    search_calls = []
+
+    def generate_embeddings(texts, task_type):
+        embedding_calls.append((texts, task_type))
+        return [[0.1, 0.2, 0.3]]
+
+    def search_chunks(searched_hotel_id, query_embedding, limit):
+        search_calls.append((searched_hotel_id, query_embedding, limit))
+        return [
+            SimpleNamespace(
+                payload={
+                    "hotel_id": hotel_id,
+                    "document_id": 42,
+                    "chunk_index": 3,
+                    "text": "Cancellations are refundable up to 48 hours before check-in.",
+                },
+                score=0.91,
+            )
+        ]
+
+    monkeypatch.setattr(hotel_document_service, "generate_embeddings", generate_embeddings)
+    monkeypatch.setattr(hotel_document_service, "search_hotel_document_chunks", search_chunks)
+
+    response = client.post(
+        f"/api/hotels/{hotel_id}/documents/search",
+        json={"query": "  What is your cancellation policy?  ", "limit": 4},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "document_id": 42,
+            "chunk_index": 3,
+            "text": "Cancellations are refundable up to 48 hours before check-in.",
+            "score": 0.91,
+        }
+    ]
+    assert embedding_calls == [(["What is your cancellation policy?"], "RETRIEVAL_QUERY")]
+    assert search_calls == [(hotel_id, [0.1, 0.2, 0.3], 4)]
+
+
+def test_hotel_document_search_rejects_blank_query_and_invalid_limit(client_and_upload_dir):
+    client, _ = client_and_upload_dir
+
+    blank_query = client.post(
+        f"/api/hotels/{hotel_id}/documents/search",
+        json={"query": "   "},
+    )
+    invalid_limit = client.post(
+        f"/api/hotels/{hotel_id}/documents/search",
+        json={"query": "policy", "limit": 21},
+    )
+
+    assert blank_query.status_code == 422
+    assert invalid_limit.status_code == 422
+
+
+def test_hotel_document_search_returns_empty_list_when_no_chunks_match(
+    client_and_upload_dir, monkeypatch
+):
+    client, _ = client_and_upload_dir
+    monkeypatch.setattr(hotel_document_service, "generate_embeddings", lambda texts, task_type: [[0.1]])
+    monkeypatch.setattr(hotel_document_service, "search_hotel_document_chunks", lambda *args, **kwargs: [])
+
+    response = client.post(
+        f"/api/hotels/{hotel_id}/documents/search",
+        json={"query": "policy"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_hotel_document_search_returns_not_found_for_unknown_hotel(client_and_upload_dir, monkeypatch):
+    client, _ = client_and_upload_dir
+    monkeypatch.setattr(
+        hotel_document_service,
+        "generate_embeddings",
+        lambda *args, **kwargs: pytest.fail("Embedding should not run for an unknown hotel"),
+    )
+
+    response = client.post(
+        "/api/hotels/999999/documents/search",
+        json={"query": "policy"},
+    )
+
+    assert response.status_code == 404
+
+
+def test_hotel_document_search_maps_service_errors_to_service_unavailable(
+    client_and_upload_dir, monkeypatch
+):
+    client, _ = client_and_upload_dir
+
+    def fail_search(db, searched_hotel_id, query, limit):
+        raise HotelDocumentSearchError("Qdrant is unavailable")
+
+    monkeypatch.setattr("app.api.routes.hotel_documents.search_hotel_documents", fail_search)
+
+    response = client.post(
+        f"/api/hotels/{hotel_id}/documents/search",
+        json={"query": "policy"},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Qdrant is unavailable"
+
+
+def test_customer_can_get_grounded_hotel_policy_answer(client_and_upload_dir, monkeypatch):
+    client, _ = client_and_upload_dir
+    sources = [
+        hotel_document_service.HotelDocumentSearchResult(
+            document_id=42,
+            chunk_index=3,
+            text="Cancellations are refundable up to 48 hours before check-in.",
+            score=0.91,
+        )
+    ]
+    search_calls = []
+    generation_calls = []
+
+    def search_documents(db, searched_hotel_id, question, limit):
+        search_calls.append((searched_hotel_id, question, limit))
+        return sources
+
+    def generate_answer(question, chunks):
+        generation_calls.append((question, chunks))
+        return "Cancellations are refundable up to 48 hours before check-in."
+
+    monkeypatch.setattr("app.services.hotel_document_service.search_hotel_documents", search_documents)
+    monkeypatch.setattr("app.services.hotel_document_service.generate_hotel_policy_answer", generate_answer)
+
+    response = client.post(
+        f"/api/hotels/{hotel_id}/documents/answer",
+        json={"query": "When can I cancel?", "limit": 4},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "answer": "Cancellations are refundable up to 48 hours before check-in.",
+        "sources": [
+            {
+                "document_id": 42,
+                "chunk_index": 3,
+                "text": "Cancellations are refundable up to 48 hours before check-in.",
+                "score": 0.91,
+            }
+        ],
+    }
+    assert search_calls == [(hotel_id, "When can I cancel?", 4)]
+    assert generation_calls == [("When can I cancel?", sources)]
+
+
+def test_hotel_policy_answer_skips_generation_without_retrieved_chunks(client_and_upload_dir, monkeypatch):
+    client, _ = client_and_upload_dir
+    monkeypatch.setattr("app.services.hotel_document_service.search_hotel_documents", lambda *args: [])
+    monkeypatch.setattr(
+        "app.services.hotel_document_service.generate_hotel_policy_answer",
+        lambda *args: pytest.fail("Gemini must not run without retrieved policy context"),
+    )
+
+    response = client.post(
+        f"/api/hotels/{hotel_id}/documents/answer",
+        json={"query": "Does the hotel allow pets?"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "answer": "I couldn't find this information in the hotel's uploaded policy documents.",
+        "sources": [],
+    }
+
+
+def test_hotel_policy_answer_maps_generation_errors_to_service_unavailable(
+    client_and_upload_dir, monkeypatch
+):
+    client, _ = client_and_upload_dir
+    sources = [
+        hotel_document_service.HotelDocumentSearchResult(
+            document_id=42,
+            chunk_index=3,
+            text="Policy content",
+            score=0.8,
+        )
+    ]
+    monkeypatch.setattr("app.services.hotel_document_service.search_hotel_documents", lambda *args: sources)
+
+    def fail_generation(question, chunks):
+        raise HotelDocumentAnswerError("Gemini could not generate an answer")
+
+    monkeypatch.setattr("app.services.hotel_document_service.generate_hotel_policy_answer", fail_generation)
+
+    response = client.post(
+        f"/api/hotels/{hotel_id}/documents/answer",
+        json={"query": "policy"},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Gemini could not generate an answer"
 
 
 def test_upload_requires_hotel_owner_and_hotel_ownership(client_and_upload_dir):
