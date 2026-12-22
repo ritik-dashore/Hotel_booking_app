@@ -16,6 +16,8 @@ from app.database import get_db
 from app.database.session import Base
 from app.main import app
 from app.models import Hotel, HotelDocument, User, UserRole
+from app.services import hotel_document_service
+from app.services.hotel_document_service import HotelDocumentIndexingError
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
@@ -88,6 +90,10 @@ def client_and_upload_dir(tmp_path, monkeypatch):
     previous_user = app.dependency_overrides.get(get_current_user)
     app.dependency_overrides[get_db] = override_db
     monkeypatch.setattr(get_settings(), "upload_dir", tmp_path)
+    monkeypatch.setattr(
+        "app.services.hotel_document_service._index_document_chunks",
+        lambda hotel_id, document_id, text: 1,
+    )
     client = TestClient(app)
     app.dependency_overrides[get_current_user] = lambda: owner
     yield client, tmp_path
@@ -171,6 +177,105 @@ def test_text_endpoint_extracts_legacy_document_without_saved_text(client_and_up
         assert db.get(HotelDocument, document_id).extracted_text == "Legacy hotel rules."
 
 
+def test_owner_can_reindex_existing_document(client_and_upload_dir, monkeypatch):
+    client, upload_dir = client_and_upload_dir
+    storage_key = f"{hotel_id}/reindex-existing-policy.txt"
+    with TestingSessionLocal() as db:
+        document = HotelDocument(
+            hotel_id=hotel_id,
+            original_filename="legacy.txt",
+            storage_key=storage_key,
+            content_type="text/plain",
+            file_size=20,
+            extracted_text="Existing hotel policy.",
+        )
+        db.add(document)
+        db.commit()
+        document_id = document.id
+
+    calls = []
+    monkeypatch.setattr(
+        "app.services.hotel_document_service._index_document_chunks",
+        lambda current_hotel_id, current_document_id, text: calls.append(
+            (current_hotel_id, current_document_id, text)
+        ) or 2,
+    )
+
+    response = client.post(f"/api/hotels/{hotel_id}/documents/{document_id}/index")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "document_id": document_id,
+        "hotel_id": hotel_id,
+        "chunks_indexed": 2,
+    }
+    assert calls == [(hotel_id, document_id, "Existing hotel policy.")]
+
+
+def test_upload_returns_service_unavailable_and_cleans_up_if_indexing_fails(
+    client_and_upload_dir,
+    monkeypatch,
+):
+    client, upload_dir = client_and_upload_dir
+
+    def fail_indexing(*_args):
+        raise HotelDocumentIndexingError("GEMINI_API_KEY is required to generate embeddings")
+
+    monkeypatch.setattr("app.services.hotel_document_service._index_document_chunks", fail_indexing)
+
+    response = client.post(
+        f"/api/hotels/{hotel_id}/documents",
+        files={"file": ("policy.txt", b"Cancellation policy applies.", "text/plain")},
+    )
+
+    assert response.status_code == 503
+    assert "GEMINI_API_KEY" in response.json()["detail"]
+    with TestingSessionLocal() as db:
+        assert db.scalar(
+            select(HotelDocument).where(
+                HotelDocument.hotel_id == hotel_id,
+                HotelDocument.original_filename == "policy.txt",
+            )
+        ) is None
+    assert not [path for path in Path(upload_dir).rglob("*") if path.is_file()]
+
+
+def test_index_document_chunks_passes_split_text_vectors_and_metadata(monkeypatch):
+    observed = {}
+
+    def generate_test_embeddings(chunks):
+        observed["embedded_chunks"] = chunks
+        return [[0.1], [0.2]]
+
+    monkeypatch.setattr(
+        hotel_document_service,
+        "split_text",
+        lambda text: [f"{text} chunk 1", f"{text} chunk 2"],
+    )
+    monkeypatch.setattr(hotel_document_service, "generate_embeddings", generate_test_embeddings)
+    monkeypatch.setattr(
+        hotel_document_service,
+        "store_document_chunks",
+        lambda hotel, document, chunks, embeddings: observed.update(
+            hotel_id=hotel,
+            document_id=document,
+            chunks=chunks,
+            embeddings=embeddings,
+        ),
+    )
+
+    chunk_count = hotel_document_service._index_document_chunks(12, 34, "policy")
+
+    assert chunk_count == 2
+    assert observed == {
+        "embedded_chunks": ["policy chunk 1", "policy chunk 2"],
+        "hotel_id": 12,
+        "document_id": 34,
+        "chunks": ["policy chunk 1", "policy chunk 2"],
+        "embeddings": [[0.1], [0.2]],
+    }
+
+
 def test_upload_requires_hotel_owner_and_hotel_ownership(client_and_upload_dir):
     client, _ = client_and_upload_dir
     app.dependency_overrides[get_current_user] = lambda: customer
@@ -179,6 +284,8 @@ def test_upload_requires_hotel_owner_and_hotel_ownership(client_and_upload_dir):
         files={"file": ("policy.txt", b"policy", "text/plain")},
     )
     assert customer_response.status_code == 403
+    customer_index_response = client.post(f"/api/hotels/{hotel_id}/documents/99999/index")
+    assert customer_index_response.status_code == 403
 
     app.dependency_overrides[get_current_user] = lambda: other_owner
     other_owner_response = client.post(
@@ -186,6 +293,8 @@ def test_upload_requires_hotel_owner_and_hotel_ownership(client_and_upload_dir):
         files={"file": ("policy.txt", b"policy", "text/plain")},
     )
     assert other_owner_response.status_code == 403
+    other_owner_index_response = client.post(f"/api/hotels/{hotel_id}/documents/99999/index")
+    assert other_owner_index_response.status_code == 403
 
     missing_hotel_response = client.post(
         "/api/hotels/99999/documents",

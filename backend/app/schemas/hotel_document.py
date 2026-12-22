@@ -19,3 +19,9 @@ class HotelDocumentTextResponse(BaseModel):
     document_id: int
     hotel_id: int
     text: str
+
+
+class HotelDocumentIndexResponse(BaseModel):
+    document_id: int
+    hotel_id: int
+    chunks_indexed: int

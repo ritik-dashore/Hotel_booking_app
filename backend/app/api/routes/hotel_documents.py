@@ -7,15 +7,21 @@ from app.api.routes.auth import require_roles
 from app.core.config import get_settings
 from app.database import get_db
 from app.models.user import User, UserRole
-from app.schemas.hotel_document import HotelDocumentResponse, HotelDocumentTextResponse
+from app.schemas.hotel_document import (
+    HotelDocumentIndexResponse,
+    HotelDocumentResponse,
+    HotelDocumentTextResponse,
+)
 from app.services.document_extraction import DocumentExtractionError
 from app.services.document_storage import UnsupportedDocumentTypeError
 from app.services.hotel_document_service import (
     HotelDocumentExtractionNotFoundError,
     HotelDocumentForbiddenError,
+    HotelDocumentIndexingError,
     HotelDocumentNotFoundError,
     create_hotel_document,
     get_hotel_document_text,
+    index_hotel_document,
     list_hotel_documents,
 )
 
@@ -60,6 +66,8 @@ async def upload_hotel_document(
         return create_hotel_document(db, owner, hotel_id, filename, content)
     except DocumentExtractionError as error:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
+    except HotelDocumentIndexingError as error:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)) from error
     except HotelDocumentNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hotel not found")
     except HotelDocumentForbiddenError:
@@ -71,6 +79,30 @@ async def upload_hotel_document(
         )
     finally:
         await file.close()
+
+
+@router.post("/{document_id}/index", response_model=HotelDocumentIndexResponse)
+def index_document(
+    hotel_id: int,
+    document_id: int,
+    owner: User = Depends(owner_only),
+    db: Session = Depends(get_db),
+):
+    try:
+        chunks_indexed = index_hotel_document(db, owner, hotel_id, document_id)
+        return {
+            "document_id": document_id,
+            "hotel_id": hotel_id,
+            "chunks_indexed": chunks_indexed,
+        }
+    except HotelDocumentIndexingError as error:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)) from error
+    except HotelDocumentNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hotel not found")
+    except HotelDocumentExtractionNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+    except HotelDocumentForbiddenError:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not own this hotel")
 
 
 @router.get("/{document_id}/text", response_model=HotelDocumentTextResponse)

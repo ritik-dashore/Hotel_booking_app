@@ -13,11 +13,13 @@ from app.api.routes.bookings import router as bookings_router
 from app.api.routes.hotel_documents import router as hotel_documents_router
 from app.core.config import get_settings
 from app.database import create_db_and_tables
+from app.services.qdrant_vector_store import ensure_vector_collection
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     create_db_and_tables()
+    ensure_vector_collection()
     yield
 
 

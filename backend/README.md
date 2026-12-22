@@ -127,6 +127,7 @@ Refunds are simulated and marked completed immediately. Run `pytest tests/test_b
 - `POST /api/hotels/{hotel_id}/documents` uploads an owner-only PDF, DOCX, or TXT file and extracts its text.
 - `GET /api/hotels/{hotel_id}/documents` lists uploaded document metadata for the owning hotel owner.
 - `GET /api/hotels/{hotel_id}/documents/{document_id}/text` returns extracted text to the owning hotel owner.
+- `POST /api/hotels/{hotel_id}/documents/{document_id}/index` reindexes an existing document for the owning hotel owner.
 
 Room and amenity mutations require a hotel-owner JWT. Amenity assignment is limited to the authenticated hotel's owner.
 
@@ -149,7 +150,7 @@ curl http://localhost:8000/api/hotels/1/documents \
 
 ## Hotel documents
 
-Hotel owners can upload PDF, DOCX, and TXT documents for hotels they own. PDF text is extracted page-by-page with `pypdf`; DOCX paragraphs and tables are extracted with `python-docx`; TXT files are decoded as UTF-8 (including a UTF-8 BOM). Extracted text is normalized and saved in SQLite during upload. Invalid, encrypted, or textless documents are rejected with HTTP 422 before storage.
+Hotel owners can upload PDF, DOCX, and TXT documents for hotels they own. PDF text is extracted page-by-page with `pypdf`; DOCX paragraphs and tables are extracted with `python-docx`; TXT files are decoded as UTF-8 (including a UTF-8 BOM). Extracted text is normalized and saved in SQLite during upload, then split, embedded with Gemini, and stored as Qdrant points. Invalid, encrypted, or textless documents are rejected with HTTP 422. If Gemini or Qdrant is unavailable, the upload returns HTTP 503 and does not leave a document record or uploaded file.
 
 Files are stored under `UPLOAD_DIR` (default: `backend/uploads`) with generated storage names; original filenames, file metadata, and extracted text are recorded in SQLite for later RAG processing. The default upload size limit is 10 MiB and can be changed with `UPLOAD_MAX_BYTES`. Docker Compose stores files in `/app/uploads`, backed by the persistent `upload_data` volume. Existing document tables are migrated at startup to add the nullable `extracted_text` column. When an older document record has no extracted text, requesting its text triggers extraction from the stored file.
 
@@ -157,7 +158,7 @@ Files are stored under `UPLOAD_DIR` (default: `backend/uploads`) with generated 
 
 `app.services.document_text_processing` provides reusable `clean_text()` and `split_text()` helpers for RAG preparation. Cleaning removes control characters, normalizes horizontal whitespace, and preserves paragraph boundaries. Splitting uses LangChain's `RecursiveCharacterTextSplitter` with paragraph, line, word, and character separators; defaults are 1,000 characters per chunk and 200 characters of overlap. `split_text()` cleans input first and returns an empty list for empty text. Chunk size must be positive, and overlap must be non-negative and smaller than chunk size.
 
-This helper prepares extracted text but does not persist chunks. Verify it with:
+This helper prepares extracted text for vector indexing. Verify it with:
 
 ```bash
 pytest tests/test_document_text_processing.py -v
@@ -175,7 +176,23 @@ Example from `backend/`:
 .venv/bin/python -c 'from app.services.gemini_embeddings import generate_embeddings; vectors = generate_embeddings(["Hotel check-in starts at 3 PM."]); print(len(vectors), len(vectors[0]))'
 ```
 
-Calling this example contacts Google's Gemini API and may incur API usage. Unit tests mock the SDK and do not make network calls. Vectors are returned to the caller but are not yet stored in Qdrant.
+Calling this example contacts Google's Gemini API and may incur API usage. Unit tests mock the SDK and do not make network calls. Vectors are used by the document-indexing pipeline and stored in Qdrant with each source text chunk.
+
+## Qdrant collection
+
+The backend uses `qdrant-client` to create the configured collection automatically during FastAPI startup. The default collection is `hotel_documents`, configured with cosine distance and the same vector size as `GEMINI_EMBEDDING_DIMENSIONS` (768 by default). Startup validates an existing collection and fails with a configuration error if its vector size or distance does not match; it does not delete or recreate existing collections.
+
+For local development, start Qdrant before starting FastAPI:
+
+```bash
+docker compose up -d qdrant
+```
+
+Configure `QDRANT_URL` (default `http://localhost:6333`) and `QDRANT_COLLECTION_NAME` in `backend/.env` as needed. In Docker Compose the backend connects to `http://qdrant:6333` and waits for Qdrant's health check before starting. Qdrant data persists in the `qdrant_data` volume. The collection stores one point per text chunk. Each point includes `hotel_id`, `document_id`, `chunk_index`, and the chunk `text` in its payload. Point IDs are deterministic for each hotel/document/chunk index, so reindexing replaces the same document's points instead of duplicating them. Similarity search is not implemented yet.
+
+The collection can be checked in Qdrant's dashboard at `http://localhost:6333/dashboard` or through `GET http://localhost:6333/collections`.
+
+Documents uploaded before Qdrant indexing was added can be indexed with the owner-only endpoint `POST /api/hotels/{hotel_id}/documents/{document_id}/index`. It returns the number of indexed chunks. Reindexing requires a configured Gemini API key and a running Qdrant service.
 
 ```bash
 curl -X POST http://localhost:8000/api/hotels/1/documents \

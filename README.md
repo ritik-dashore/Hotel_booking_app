@@ -47,7 +47,7 @@ Services:
 
 Persistent volumes: `sqlite_data`, `upload_data`, and `qdrant_data`. The frontend Nginx server proxies `/api` to the backend container so API calls stay same-origin.
 
-Hotel-owner documents (PDF, DOCX, TXT; 10 MiB default limit) are stored in the `upload_data` volume for Docker, or `backend/uploads` for local development. Text is extracted during upload and saved in SQLite. Owners can retrieve extracted text through the document text API. Text cleaning, recursive character chunking, and a Gemini embedding service are implemented; vector persistence/search in Qdrant and RAG responses are not implemented yet. Set `GEMINI_API_KEY` in `backend/.env` for local embedding calls, or in the root `.env` for Docker Compose.
+Hotel-owner documents (PDF, DOCX, TXT; 10 MiB default limit) are stored in the `upload_data` volume for Docker, or `backend/uploads` for local development. Text is extracted during upload and saved in SQLite; it is also split, embedded with Gemini, and stored in Qdrant with hotel/document metadata. Set `GEMINI_API_KEY` in `backend/.env` for local uploads, or in the root `.env` for Docker Compose. Qdrant similarity search and generated RAG answers are not implemented yet.
 
 ## Verification
 
