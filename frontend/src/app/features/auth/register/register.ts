@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
@@ -29,6 +30,7 @@ export class Register {
   submit(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      this.errorMessage = 'Please correct the highlighted fields before creating your account.';
       return;
     }
 
@@ -42,9 +44,16 @@ export class Register {
         this.successMessage = 'Account created. Redirecting to sign in...';
         void this.router.navigate(['/login']);
       },
-      error: () => {
+      error: (error: HttpErrorResponse) => {
         this.loading = false;
-        this.errorMessage = 'Registration failed. The email may already be in use.';
+        const detail = error.error?.detail;
+        if (typeof detail === 'string') {
+          this.errorMessage = detail;
+        } else if (error.status === 0) {
+          this.errorMessage = 'Could not connect to the backend. Make sure FastAPI is running.';
+        } else {
+          this.errorMessage = 'Registration failed. Check your details and try again.';
+        }
       },
     });
   }

@@ -10,11 +10,15 @@
     </label>
     <label>
       Check in
-      <input type="date" />
+      <input type="date" formControlName="check_in" [min]="today" />
     </label>
     <label>
       Check out
-      <input type="date" />
+      <input
+        type="date"
+        formControlName="check_out"
+        [min]="searchForm.controls.check_in.value || today"
+      />
     </label>
     <button type="submit">Search hotels</button>
   </form>

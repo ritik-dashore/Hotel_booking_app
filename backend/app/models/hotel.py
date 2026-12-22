@@ -7,6 +7,7 @@ from app.database.session import Base
 
 if TYPE_CHECKING:
     from app.models.amenity import Amenity
+    from app.models.hotel_document import HotelDocument
     from app.models.room import Room
     from app.models.user import User
 
@@ -26,3 +27,4 @@ class Hotel(Base):
         secondary="hotel_amenities",
         back_populates="hotels",
     )
+    documents: Mapped[list["HotelDocument"]] = relationship(back_populates="hotel", cascade="all, delete-orphan")

@@ -1,82 +1,39 @@
-# Frontend
+# Angular Frontend
 
-Angular foundation for the AI-powered hotel booking marketplace.
+The current frontend includes authentication, hotel search and details, room availability checks, customer booking flows, and an initial hotel-owner dashboard.
 
-## Feature structure
-
-- `src/app/core/`: application-wide services and configuration
-- `src/app/shared/`: reusable UI and utilities
-- `src/app/features/auth/`: authentication
-- `src/app/features/hotels/`: hotel discovery
-- `src/app/features/bookings/`: booking management
-- `src/app/features/hotel-dashboard/`: hotel owner tools
-- `src/app/features/ai-support/`: AI customer support
-- `src/app/pages/home/`: basic application home page
-
-This initial setup contains routing, the home page, and JWT authentication.
-
-## Authentication
+## Routes
 
 - `/login` - customer or hotel-owner sign in
 - `/register` - create customer or hotel-owner account
+- `/hotels` - hotel search by location, nightly price, guest capacity, and amenities
+- `/hotels/:id` - hotel details, rooms, and date-based availability
+- `/bookings/new` - customer booking confirmation
+- `/bookings` - customer booking history and cancellation
+- `/owner/dashboard` - owner hotel/room management, booking view, and hotel document uploads
 
-The auth service stores the JWT in `localStorage` and attaches it with `Authorization: Bearer <token>` through the Angular HTTP interceptor.
+The auth service stores the JWT in `localStorage` and attaches it with the `Authorization: Bearer` header through the Angular HTTP interceptor.
 
-The API base URL is `http://127.0.0.1:8100/api/auth` for Docker Compose. Update `auth.service.ts` if the backend runs on another host or port.
-
+All frontend services use the relative `/api` base URL. `ng serve` proxies API requests to `http://127.0.0.1:8000` using `proxy.conf.json`; the Docker Nginx server proxies them to the Compose backend service. This keeps local and Docker API routing consistent without embedding host ports in the services.
 
 ## Development server
 
-To start a local development server, run:
+Start the backend separately on port `8000` using the instructions in [../backend/README.md](../backend/README.md), then run:
 
 ```bash
-ng serve
+npm start
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+Open `http://localhost:4200/`.
 
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+## Build
 
 ```bash
-ng generate component component-name
+npm run build
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+## Tests
 
 ```bash
-ng generate --help
+npm test -- --watch=false
 ```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.

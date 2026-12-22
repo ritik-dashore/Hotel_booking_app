@@ -2,12 +2,13 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
+import { API_BASE_URL } from '../../../core/api';
 import { Booking, BookingCreate, RefundStatusResponse } from '../models/booking.models';
 
 @Injectable({ providedIn: 'root' })
 export class BookingService {
   private readonly http = inject(HttpClient);
-  private readonly apiUrl = 'http://127.0.0.1:8002/api/bookings';
+  private readonly apiUrl = `${API_BASE_URL}/bookings`;
 
   create(request: BookingCreate): Observable<Booking> {
     return this.http.post<Booking>(this.apiUrl, request);

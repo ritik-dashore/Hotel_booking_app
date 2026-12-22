@@ -6,6 +6,7 @@
       <button type="button" [class.active]="activeTab() === 'hotels'" (click)="setTab('hotels')">Hotels</button>
       <button type="button" [class.active]="activeTab() === 'rooms'" (click)="setTab('rooms')">Rooms</button>
       <button type="button" [class.active]="activeTab() === 'bookings'" (click)="setTab('bookings')">Bookings</button>
+      <button type="button" [class.active]="activeTab() === 'documents'" (click)="setTab('documents')">Documents</button>
     </nav>
   </aside>
 
@@ -100,6 +101,45 @@
                 </article>
               }
             </div>
+          }
+        </section>
+      }
+
+      @if (activeTab() === 'documents') {
+        <section>
+          <div class="section-heading"><div><p class="eyebrow">Hotel policies</p><h2>Documents</h2></div></div>
+          @if (!selectedHotelId()) {
+            <p class="state">Select or create a hotel first.</p>
+          } @else {
+            <label class="document-upload">
+              Upload a hotel policy or rules document (PDF, DOCX, or TXT; up to 10 MiB)
+              <input
+                type="file"
+                accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                [disabled]="uploadingDocument()"
+                (change)="uploadDocument($event)"
+              />
+            </label>
+
+            @if (uploadingDocument()) {
+              <p class="state">Uploading document...</p>
+            } @else if (documentsLoading()) {
+              <p class="state">Loading documents...</p>
+            } @else {
+              <div class="card-list">
+                @for (document of documents(); track document.id) {
+                  <article class="management-card">
+                    <div>
+                      <p class="location">{{ document.content_type }} · {{ document.file_size }} bytes</p>
+                      <h3>{{ document.original_filename }}</h3>
+                    </div>
+                    <p>{{ document.uploaded_at | date:'mediumDate' }}</p>
+                  </article>
+                } @empty {
+                  <p class="state">No documents uploaded for this hotel yet.</p>
+                }
+              </div>
+            }
           }
         </section>
       }

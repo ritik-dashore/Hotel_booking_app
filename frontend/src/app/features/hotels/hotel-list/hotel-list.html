@@ -69,7 +69,13 @@
               <p class="location">{{ hotel.location }}</p>
               <h2>{{ hotel.name }}</h2>
               <p class="description">{{ hotel.description || 'Comfortable stays with flexible booking options.' }}</p>
-              <a [routerLink]="['/hotels', hotel.id]">View hotel</a>
+              <a
+                [routerLink]="['/hotels', hotel.id]"
+                [queryParams]="{
+                  check_in: checkIn || null,
+                  check_out: checkOut || null
+                }"
+              >View hotel</a>
             </div>
           </article>
         }

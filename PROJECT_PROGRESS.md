@@ -1,0 +1,135 @@
+# Project Progress
+
+## Current status
+
+Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through hotel search, customer booking, and an initial hotel-owner dashboard. The owner dashboard still needs additional management screens before Module 3.5 can be considered fully complete. Modules 4.1 through 4.4 are implemented; Qdrant persistence/search, RAG, LangGraph, and final integration remain.
+
+## Completed work
+
+### Module 1 - Project setup
+
+- FastAPI application and health endpoint.
+- Angular application with routing and shared HTTP setup.
+- SQLite connection using SQLAlchemy.
+- Docker Compose services for backend, frontend, and Qdrant with persistent volumes.
+- Local development and Docker API routing use `/api`; Angular dev server and Nginx proxy requests to the backend.
+
+### Module 2 - Traditional backend
+
+- SQLAlchemy models for users, hotels, rooms, amenities, and bookings.
+- JWT registration/login and role-protected endpoints.
+- Hotel, room, and amenity CRUD APIs.
+- Hotel search filters for location, nightly price, guest capacity, and amenities.
+- Date-overlap room availability checks.
+- Customer booking history/details/creation, cancellations, and simulated refunds.
+- Backend test suite currently passes.
+
+### Module 3 - Angular frontend
+
+- **3.1 Authentication UI:** customer/hotel-owner registration and login, JWT interceptor, and owner route guard.
+- **3.2 Hotel listing and search:** location, price, capacity, and amenity filters.
+- **3.3 Hotel details and availability:** room listing, date/room validation, and availability request.
+- **3.4 Booking and cancellation UI:** explicit booking confirmation, booking details/history, cancellation, and refund status.
+- **3.5 Owner dashboard (partial):** owner hotel and room creation/deletion, hotel selection, and hotel booking list.
+- **4.1 Document upload/local storage:** hotel owners can upload PDF, DOCX, and TXT documents for hotels they own using the dashboard; metadata is stored in SQLite and files are written to local upload storage. Uploads are limited to 10 MiB by default.
+- **4.2 Document text extraction:** PDF, DOCX, and UTF-8 TXT text is extracted during upload and persisted in SQLite. Owners can retrieve extracted text through an owner-only API endpoint. Invalid, encrypted, or textless documents are rejected; pre-existing documents are extracted lazily when requested.
+- **4.3 Text cleaning and recursive character splitting:** extracted text can be cleaned of control characters and excess whitespace while preserving paragraphs, then split into overlapping chunks using LangChain's recursive character splitter. Defaults are 1,000 characters with 200 characters of overlap.
+- **4.4 Gemini embeddings:** backend service generates ordered `gemini-embedding-001` vectors for text batches using `RETRIEVAL_DOCUMENT` or `RETRIEVAL_QUERY`, defaulting to 768 dimensions and 32 inputs per API call. Credentials come from `GEMINI_API_KEY`; vectors are returned to the caller but not yet stored.
+
+## Important files
+
+- Backend entry/config: `backend/app/main.py`, `backend/app/core/config.py`, `backend/app/database/session.py`
+- Backend models: `backend/app/models/`
+- Hotel documents: `backend/app/models/hotel_document.py`, `backend/app/schemas/hotel_document.py`
+- Backend API routes: `backend/app/api/routes/`
+- Hotel document upload API: `backend/app/api/routes/hotel_documents.py`
+- Backend business logic: `backend/app/services/`
+- Local document storage: `backend/app/services/document_storage.py`
+- Document text cleaning and chunking: `backend/app/services/document_text_processing.py`
+- Gemini embedding generation: `backend/app/services/gemini_embeddings.py`
+- Backend tests: `backend/tests/`
+- Frontend routing and app setup: `frontend/src/app/app.routes.ts`, `frontend/src/app/app.config.ts`
+- Frontend auth: `frontend/src/app/core/auth/`
+- Frontend hotel search/details: `frontend/src/app/features/hotels/`
+- Frontend booking flows: `frontend/src/app/features/bookings/`
+- Frontend owner dashboard: `frontend/src/app/features/hotel-dashboard/`
+- Shared frontend API base: `frontend/src/app/core/api.ts`
+- Local API proxy: `frontend/proxy.conf.json`
+- Docker API proxy: `frontend/nginx.conf`
+- Compose configuration: `docker-compose.yml`
+
+## API endpoints
+
+All endpoints are prefixed with `/api`.
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| GET | `/health` | Public | Health check |
+| POST | `/auth/register` | Public | Register customer or hotel owner |
+| POST | `/auth/login` | Public | Login and receive JWT |
+| GET | `/hotels` | Public | Search hotels by location, price, capacity, amenities |
+| GET | `/hotels/mine` | Hotel owner | List the authenticated owner's hotels |
+| GET | `/hotels/{hotel_id}` | Public | Hotel details |
+| POST | `/hotels` | Hotel owner | Create hotel |
+| PUT | `/hotels/{hotel_id}` | Owning hotel owner | Update hotel |
+| DELETE | `/hotels/{hotel_id}` | Owning hotel owner | Delete hotel |
+| GET | `/hotels/{hotel_id}/rooms` | Public | List hotel rooms |
+| POST | `/hotels/{hotel_id}/rooms` | Hotel owner | Create room |
+| PUT | `/hotels/{hotel_id}/rooms/{room_id}` | Owning hotel owner | Update room |
+| DELETE | `/hotels/{hotel_id}/rooms/{room_id}` | Owning hotel owner | Delete room |
+| GET | `/amenities` | Public | List amenities |
+| POST | `/amenities` | Hotel owner | Create amenity |
+| PUT | `/amenities/{amenity_id}` | Hotel owner | Update amenity |
+| DELETE | `/amenities/{amenity_id}` | Hotel owner | Delete amenity |
+| GET | `/hotels/{hotel_id}/amenities` | Public | List hotel amenities |
+| PUT | `/hotels/{hotel_id}/amenities` | Owning hotel owner | Assign hotel amenities |
+| GET | `/hotels/{hotel_id}/rooms/{room_id}/availability` | Public | Check room availability for dates and quantity |
+| POST | `/hotels/{hotel_id}/documents` | Owning hotel owner | Upload PDF, DOCX, or TXT document (10 MiB default max) |
+| GET | `/hotels/{hotel_id}/documents` | Owning hotel owner | List hotel document metadata |
+| GET | `/hotels/{hotel_id}/documents/{document_id}/text` | Owning hotel owner | Retrieve extracted document text |
+| GET | `/hotels/{hotel_id}/bookings` | Owning hotel owner | List hotel's bookings |
+| POST | `/bookings` | Customer | Create booking |
+| GET | `/bookings` | Customer | List own bookings |
+| GET | `/bookings/{booking_id}` | Owning customer | Booking details |
+| POST | `/bookings/{booking_id}/cancel` | Owning customer | Cancel booking |
+| GET | `/bookings/{booking_id}/refund` | Owning customer | Simulated refund status |
+
+## Environment and run configuration
+
+- Backend settings are loaded by Pydantic from `backend/.env`; see `backend/.env.example`.
+- Local backend default: port `8000`; Angular dev proxy targets `http://127.0.0.1:8000`.
+- Docker backend container: port `8000`, published on host port `8100`; frontend Nginx proxies `/api` to the backend service.
+- Docker Compose provides SQLite and upload volumes and configures browser origins for CORS.
+- `UPLOAD_DIR` selects local document storage (`uploads` locally, `/app/uploads` in Compose); `UPLOAD_MAX_BYTES` defaults to 10 MiB.
+- Compose accepts `JWT_SECRET_KEY` from the process environment or a root `.env`; its example fallback and `backend/.env.example` value are development placeholders that must be replaced for deployment.
+- Qdrant is available in Compose but is not yet used by an application module.
+
+## Pending work
+
+### Module 3.5 completion
+
+- Add hotel profile edit UI; the backend update endpoint and frontend service method already exist.
+- Add room edit UI; the backend update endpoint exists, but the dashboard service/UI currently only create and delete rooms.
+- Add amenity assignment/management UI to the owner dashboard; backend amenity endpoints are available.
+- Decide/implement owner cancellation-request handling if required; current dashboard only lists bookings and customer cancellation is direct.
+
+### Module 4.5 onward
+
+- Store/search vectors in Qdrant, filter by hotel, generate RAG answers, and expose/test RAG APIs.
+
+### Not started
+
+- Module 5: LangGraph agent, backend service-function tools, explicit confirmation nodes, handoff and tests.
+- Module 6: AI chat UI, staff messaging, end-to-end testing and deployment/documentation integration.
+
+## Verification
+
+Run from the project directory:
+
+```bash
+(cd backend && .venv/bin/pytest -q)
+(cd frontend && npm test -- --watch=false)
+(cd frontend && npm run build)
+```
+
+Latest verification: all 53 backend tests passed, including mocked Gemini embedding tests; Python compilation and `git diff --check` passed; Docker Compose configuration parsed and the backend image built successfully. No live Gemini API call was made; set `GEMINI_API_KEY` to use the service. Backend tests emit upstream FastAPI/Starlette and Google SDK deprecation warnings.

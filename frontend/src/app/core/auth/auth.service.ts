@@ -2,13 +2,13 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, tap } from 'rxjs';
 
+import { API_BASE_URL } from '../api';
 import { LoginRequest, RegisterRequest, TokenResponse, UserResponse } from './auth.models';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
-//   private readonly apiUrl = 'http://127.0.0.1:8100/api/auth';
-  private readonly apiUrl = 'http://127.0.0.1:8002/api/auth';
+  private readonly apiUrl = `${API_BASE_URL}/auth`;
   private readonly tokenKey = 'hotel_booking_access_token';
 
   readonly isAuthenticated = signal(this.getToken() !== null);

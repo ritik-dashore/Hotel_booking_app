@@ -73,7 +73,8 @@
 }
 
 .hotel-selector select,
-.compact-form input {
+.compact-form input,
+.document-upload input {
   min-height: 42px;
   border: 1px solid #dde5e1;
   border-radius: 6px;
@@ -81,6 +82,21 @@
   color: #18322b;
   padding: 0 10px;
   font: inherit;
+}
+
+.document-upload {
+  display: grid;
+  gap: 8px;
+  max-width: 520px;
+  margin-bottom: 18px;
+  color: #51665f;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.document-upload input {
+  min-height: auto;
+  padding: 10px;
 }
 
 .section-heading {

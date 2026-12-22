@@ -1,6 +1,6 @@
-# Hotel Booking API - Backend Foundation
+# Hotel Booking API
 
-This is the initial FastAPI foundation for the hotel booking marketplace. Business modules have not been implemented yet.
+FastAPI backend for the learning-focused hotel booking marketplace. It includes authentication, hotel/room/amenity management, search, availability, bookings, cancellation, and simulated refunds.
 
 ## Setup
 
@@ -18,7 +18,7 @@ cp .env.example .env
 uvicorn app.main:app --reload
 ```
 
-Open:
+For direct local development, open:
 
 - API docs: http://localhost:8000/docs
 - Health check: http://localhost:8000/api/health
@@ -29,7 +29,7 @@ Open:
 pytest -v
 ```
 
-SQLite is configured with `DATABASE_URL=sqlite:///./hotel_booking.db` by default. The database file is created automatically when FastAPI starts.
+SQLite is configured with `DATABASE_URL=sqlite:///./hotel_booking.db` by default. The database file is created automatically when FastAPI starts. `JWT_SECRET_KEY` must be changed from the example value for any deployment beyond local learning.
 
 ## Database models
 
@@ -124,7 +124,63 @@ Refunds are simulated and marked completed immediately. Run `pytest tests/test_b
 - `GET/POST /api/amenities`
 - `PUT/DELETE /api/amenities/{amenity_id}`
 - `GET/PUT /api/hotels/{hotel_id}/amenities`
+- `POST /api/hotels/{hotel_id}/documents` uploads an owner-only PDF, DOCX, or TXT file and extracts its text.
+- `GET /api/hotels/{hotel_id}/documents` lists uploaded document metadata for the owning hotel owner.
+- `GET /api/hotels/{hotel_id}/documents/{document_id}/text` returns extracted text to the owning hotel owner.
 
 Room and amenity mutations require a hotel-owner JWT. Amenity assignment is limited to the authenticated hotel's owner.
 
 Run `pytest tests/test_rooms_amenities.py -v` to verify room CRUD, amenity CRUD, assignments, and authorization.
+
+## Hotel documents
+
+- `POST /api/hotels/{hotel_id}/documents` uploads a PDF, DOCX, or TXT file for a hotel owned by the authenticated hotel owner.
+- `GET /api/hotels/{hotel_id}/documents` lists that hotel's uploaded document metadata.
+
+Files use generated storage names under `UPLOAD_DIR` (default: `uploads`, relative to the backend working directory). Metadata is stored in SQLite for later RAG processing. The default upload size limit is 10 MiB and can be changed with `UPLOAD_MAX_BYTES`. Docker Compose stores files under `/app/uploads`, backed by the persistent `upload_data` volume.
+
+```bash
+curl -X POST http://localhost:8000/api/hotels/1/documents \
+  -H "Authorization: Bearer <owner-jwt>" \
+  -F "file=@cancellation-policy.pdf"
+curl http://localhost:8000/api/hotels/1/documents \
+  -H "Authorization: Bearer <owner-jwt>"
+```
+
+## Hotel documents
+
+Hotel owners can upload PDF, DOCX, and TXT documents for hotels they own. PDF text is extracted page-by-page with `pypdf`; DOCX paragraphs and tables are extracted with `python-docx`; TXT files are decoded as UTF-8 (including a UTF-8 BOM). Extracted text is normalized and saved in SQLite during upload. Invalid, encrypted, or textless documents are rejected with HTTP 422 before storage.
+
+Files are stored under `UPLOAD_DIR` (default: `backend/uploads`) with generated storage names; original filenames, file metadata, and extracted text are recorded in SQLite for later RAG processing. The default upload size limit is 10 MiB and can be changed with `UPLOAD_MAX_BYTES`. Docker Compose stores files in `/app/uploads`, backed by the persistent `upload_data` volume. Existing document tables are migrated at startup to add the nullable `extracted_text` column. When an older document record has no extracted text, requesting its text triggers extraction from the stored file.
+
+## Document text cleaning and splitting
+
+`app.services.document_text_processing` provides reusable `clean_text()` and `split_text()` helpers for RAG preparation. Cleaning removes control characters, normalizes horizontal whitespace, and preserves paragraph boundaries. Splitting uses LangChain's `RecursiveCharacterTextSplitter` with paragraph, line, word, and character separators; defaults are 1,000 characters per chunk and 200 characters of overlap. `split_text()` cleans input first and returns an empty list for empty text. Chunk size must be positive, and overlap must be non-negative and smaller than chunk size.
+
+This helper prepares extracted text but does not persist chunks. Verify it with:
+
+```bash
+pytest tests/test_document_text_processing.py -v
+```
+
+## Gemini embeddings
+
+The backend service `app.services.gemini_embeddings.generate_embeddings()` accepts a sequence of text chunks and returns one float vector per input, in the same order. It uses `gemini-embedding-001`, `RETRIEVAL_DOCUMENT` task type, and 768 output dimensions by default. For customer question vectors, pass `task_type="RETRIEVAL_QUERY"`. Requests are sent in batches of 32 by default; batch size can be changed per call.
+
+Set `GEMINI_API_KEY` in `backend/.env` for local development. For Docker Compose, set it in the root `.env`; Compose forwards the key to the backend without putting it into the image. `GEMINI_EMBEDDING_MODEL` and `GEMINI_EMBEDDING_DIMENSIONS` optionally configure the model and vector size. Keep the key private and do not commit it.
+
+Example from `backend/`:
+
+```bash
+.venv/bin/python -c 'from app.services.gemini_embeddings import generate_embeddings; vectors = generate_embeddings(["Hotel check-in starts at 3 PM."]); print(len(vectors), len(vectors[0]))'
+```
+
+Calling this example contacts Google's Gemini API and may incur API usage. Unit tests mock the SDK and do not make network calls. Vectors are returned to the caller but are not yet stored in Qdrant.
+
+```bash
+curl -X POST http://localhost:8000/api/hotels/1/documents \
+  -H "Authorization: Bearer <owner-jwt>" \
+  -F "file=@cancellation-policy.pdf"
+curl http://localhost:8000/api/hotels/1/documents \
+  -H "Authorization: Bearer <owner-jwt>"
+```
