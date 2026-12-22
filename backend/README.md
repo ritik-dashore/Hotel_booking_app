@@ -153,6 +153,30 @@ Hotel owners can upload PDF, DOCX, and TXT documents for hotels they own. PDF te
 
 Files are stored under `UPLOAD_DIR` (default: `backend/uploads`) with generated storage names; original filenames, file metadata, and extracted text are recorded in SQLite for later RAG processing. The default upload size limit is 10 MiB and can be changed with `UPLOAD_MAX_BYTES`. Docker Compose stores files in `/app/uploads`, backed by the persistent `upload_data` volume. Existing document tables are migrated at startup to add the nullable `extracted_text` column. When an older document record has no extracted text, requesting its text triggers extraction from the stored file.
 
+## Document text cleaning and splitting
+
+`app.services.document_text_processing` provides reusable `clean_text()` and `split_text()` helpers for RAG preparation. Cleaning removes control characters, normalizes horizontal whitespace, and preserves paragraph boundaries. Splitting uses LangChain's `RecursiveCharacterTextSplitter` with paragraph, line, word, and character separators; defaults are 1,000 characters per chunk and 200 characters of overlap. `split_text()` cleans input first and returns an empty list for empty text. Chunk size must be positive, and overlap must be non-negative and smaller than chunk size.
+
+This helper prepares extracted text but does not persist chunks. Verify it with:
+
+```bash
+pytest tests/test_document_text_processing.py -v
+```
+
+## Gemini embeddings
+
+The backend service `app.services.gemini_embeddings.generate_embeddings()` accepts a sequence of text chunks and returns one float vector per input, in the same order. It uses `gemini-embedding-001`, `RETRIEVAL_DOCUMENT` task type, and 768 output dimensions by default. For customer question vectors, pass `task_type="RETRIEVAL_QUERY"`. Requests are sent in batches of 32 by default; batch size can be changed per call.
+
+Set `GEMINI_API_KEY` in `backend/.env` for local development. For Docker Compose, set it in the root `.env`; Compose forwards the key to the backend without putting it into the image. `GEMINI_EMBEDDING_MODEL` and `GEMINI_EMBEDDING_DIMENSIONS` optionally configure the model and vector size. Keep the key private and do not commit it.
+
+Example from `backend/`:
+
+```bash
+.venv/bin/python -c 'from app.services.gemini_embeddings import generate_embeddings; vectors = generate_embeddings(["Hotel check-in starts at 3 PM."]); print(len(vectors), len(vectors[0]))'
+```
+
+Calling this example contacts Google's Gemini API and may incur API usage. Unit tests mock the SDK and do not make network calls. Vectors are returned to the caller but are not yet stored in Qdrant.
+
 ```bash
 curl -X POST http://localhost:8000/api/hotels/1/documents \
   -H "Authorization: Bearer <owner-jwt>" \

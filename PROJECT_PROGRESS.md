@@ -2,7 +2,7 @@
 
 ## Current status
 
-Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through hotel search, customer booking, and an initial hotel-owner dashboard. The owner dashboard still needs additional management screens before Module 3.5 can be considered fully complete. Modules 4.1 and 4.2 are implemented; chunking, embeddings, RAG, LangGraph, and final integration remain.
+Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through hotel search, customer booking, and an initial hotel-owner dashboard. The owner dashboard still needs additional management screens before Module 3.5 can be considered fully complete. Modules 4.1 through 4.4 are implemented; Qdrant persistence/search, RAG, LangGraph, and final integration remain.
 
 ## Completed work
 
@@ -33,6 +33,8 @@ Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through
 - **3.5 Owner dashboard (partial):** owner hotel and room creation/deletion, hotel selection, and hotel booking list.
 - **4.1 Document upload/local storage:** hotel owners can upload PDF, DOCX, and TXT documents for hotels they own using the dashboard; metadata is stored in SQLite and files are written to local upload storage. Uploads are limited to 10 MiB by default.
 - **4.2 Document text extraction:** PDF, DOCX, and UTF-8 TXT text is extracted during upload and persisted in SQLite. Owners can retrieve extracted text through an owner-only API endpoint. Invalid, encrypted, or textless documents are rejected; pre-existing documents are extracted lazily when requested.
+- **4.3 Text cleaning and recursive character splitting:** extracted text can be cleaned of control characters and excess whitespace while preserving paragraphs, then split into overlapping chunks using LangChain's recursive character splitter. Defaults are 1,000 characters with 200 characters of overlap.
+- **4.4 Gemini embeddings:** backend service generates ordered `gemini-embedding-001` vectors for text batches using `RETRIEVAL_DOCUMENT` or `RETRIEVAL_QUERY`, defaulting to 768 dimensions and 32 inputs per API call. Credentials come from `GEMINI_API_KEY`; vectors are returned to the caller but not yet stored.
 
 ## Important files
 
@@ -43,6 +45,8 @@ Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through
 - Hotel document upload API: `backend/app/api/routes/hotel_documents.py`
 - Backend business logic: `backend/app/services/`
 - Local document storage: `backend/app/services/document_storage.py`
+- Document text cleaning and chunking: `backend/app/services/document_text_processing.py`
+- Gemini embedding generation: `backend/app/services/gemini_embeddings.py`
 - Backend tests: `backend/tests/`
 - Frontend routing and app setup: `frontend/src/app/app.routes.ts`, `frontend/src/app/app.config.ts`
 - Frontend auth: `frontend/src/app/core/auth/`
@@ -109,9 +113,9 @@ All endpoints are prefixed with `/api`.
 - Add amenity assignment/management UI to the owner dashboard; backend amenity endpoints are available.
 - Decide/implement owner cancellation-request handling if required; current dashboard only lists bookings and customer cancellation is direct.
 
-### Module 4.3 onward
+### Module 4.5 onward
 
-- Chunk extracted text, generate Gemini embeddings, store/search Qdrant vectors, filter by hotel, generate RAG answers, and expose/test RAG APIs.
+- Store/search vectors in Qdrant, filter by hotel, generate RAG answers, and expose/test RAG APIs.
 
 ### Not started
 
@@ -128,4 +132,4 @@ Run from the project directory:
 (cd frontend && npm run build)
 ```
 
-Latest verification: all 36 backend tests passed, including 5 document upload/extraction tests; Python compilation and `git diff --check` passed; the backend Docker image built successfully. Backend tests emit upstream Starlette/FastAPI deprecation warnings. Previously, 2 frontend tests passed, the Angular production build succeeded, both Docker images built, and Docker Compose configuration parsed successfully.
+Latest verification: all 53 backend tests passed, including mocked Gemini embedding tests; Python compilation and `git diff --check` passed; Docker Compose configuration parsed and the backend image built successfully. No live Gemini API call was made; set `GEMINI_API_KEY` to use the service. Backend tests emit upstream FastAPI/Starlette and Google SDK deprecation warnings.
