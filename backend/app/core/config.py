@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_embedding_dimensions: int = 768
     gemini_generation_model: str = "gemini-2.5-flash"
+    gemini_chat_model: str = "gemini-2.5-flash"
     qdrant_url: str = "http://localhost:6333"
     qdrant_collection_name: str = "hotel_documents"
     jwt_secret_key: str = "change-this-secret-in-production"

@@ -11,6 +11,7 @@ from app.api.routes.amenities import router as amenities_router
 from app.api.routes.availability import router as availability_router
 from app.api.routes.bookings import router as bookings_router
 from app.api.routes.hotel_documents import router as hotel_documents_router
+from app.api.routes.agent import router as agent_router
 from app.core.config import get_settings
 from app.database import create_db_and_tables
 from app.services.qdrant_vector_store import ensure_vector_collection
@@ -49,6 +50,7 @@ def create_app() -> FastAPI:
     app.include_router(availability_router, prefix=settings.api_prefix)
     app.include_router(bookings_router, prefix=settings.api_prefix)
     app.include_router(hotel_documents_router, prefix=settings.api_prefix)
+    app.include_router(agent_router, prefix=settings.api_prefix)
 
     return app
 

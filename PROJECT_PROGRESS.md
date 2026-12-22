@@ -2,7 +2,7 @@
 
 ## Current status
 
-Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through hotel search, customer booking, an initial hotel-owner dashboard, and a hotel-specific AI support chat. The owner dashboard still needs additional management screens before Module 3.5 can be considered fully complete. Modules 4.1 through 4.9 are implemented; LangGraph and final integration remain.
+Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through hotel search, customer booking, an initial hotel-owner dashboard, and a hotel-specific AI support chat. The owner dashboard still needs additional management screens before Module 3.5 can be considered fully complete. Modules 4.1 through 4.9 and the initial LangGraph/Gemini conversational agent are implemented; hotel service tools and final integration remain.
 
 ## Completed work
 
@@ -41,6 +41,7 @@ Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through
 - **4.7 Hotel-specific similarity search:** customer policy queries are embedded with Gemini's `RETRIEVAL_QUERY` task type and searched in Qdrant using a `hotel_id` filter. The public search endpoint returns the best-matching chunks and scores, with validated query/limit input and service-unavailable handling for Gemini/Qdrant failures.
 - **4.8 RAG prompt and answer generation:** retrieved passages and the customer question are serialized into a structured prompt with source IDs. Gemini is instructed to answer only from policy excerpts, avoid inventing details, treat question/context as data, and disclose missing or conflicting policy details. `GEMINI_GENERATION_MODEL` selects the generation model; empty retrieval returns a fixed no-policy-found response without invoking Gemini.
 - **4.9 RAG API and tests:** `POST /api/hotels/{hotel_id}/documents/answer` returns the generated answer and its retrieved source passages. An API-level workflow test covers query embedding, Qdrant hotel filtering, prompt construction, mocked Gemini generation, and source serialization; tests also cover empty retrieval, validation, and API error responses.
+- **5.1-5.3 Basic agent foundation:** added typed `AgentState`, a Gemini chat model, and a LangGraph with an assistant node plus conditional routing to a placeholder tool node or graph end. `POST /api/agent/chat` accepts a message and optional bounded conversation history. No booking or hotel tools are registered yet.
 
 ## Important files
 
@@ -123,11 +124,11 @@ All endpoints are prefixed with `/api`.
 
 ### Module 5 onward
 
-- Implement the LangGraph agent, service-function tools, explicit action confirmation, human handoff, and tests.
+- Add hotel search, availability, booking, cancellation, refund, and RAG tools using backend services; add explicit action confirmation, human handoff, and tests.
 
 ### Not started
 
-- Module 5: LangGraph agent, backend service-function tools, explicit confirmation nodes, handoff and tests.
+- Remaining Module 5: LangGraph service-function tools, explicit confirmation nodes, handoff and tests.
 - Module 6: AI chat UI, staff messaging, end-to-end testing and deployment/documentation integration.
 
 ## Verification
@@ -140,4 +141,4 @@ Run from the project directory:
 (cd frontend && npm run build)
 ```
 
-Latest verification: all 66 backend tests passed, including mocked Gemini calls, Qdrant in-memory upsert/delete tests, upload/reindex behavior, and owner checks. Python compilation and `git diff --check` passed; Docker Compose configuration parsed and the backend image built successfully. No live Gemini API request was made.
+Latest verification: basic agent graph and chat API tests use a deterministic fake model; no live Gemini request is required by the test suite. See the backend test command above for current results.

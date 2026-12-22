@@ -178,6 +178,26 @@ Example from `backend/`:
 
 Calling this example contacts Google's Gemini API and may incur API usage. Unit tests mock the SDK and do not make network calls. Vectors are used by the document-indexing pipeline and stored in Qdrant with each source text chunk.
 
+## LangGraph conversational agent
+
+The basic agent lives in `app/ai/agent/`. It uses a typed `AgentState` containing the conversation messages, a Gemini chat model, and a LangGraph `StateGraph` with an assistant node. A conditional edge routes model tool calls to a tool node; no tools are registered in the production agent yet, and hotel/booking tools are intentionally out of scope for this first step. Without a tool call, the graph ends after the assistant response. The graph builder accepts optional tools so the route can be tested now with a harmless test-only tool.
+
+Set `GEMINI_API_KEY` and optionally `GEMINI_CHAT_MODEL` (default: `gemini-2.5-flash`). Send a message to `POST /api/agent/chat`; include prior user/assistant turns to continue a conversation:
+
+```bash
+curl -X POST http://localhost:8000/api/agent/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message":"Hello, what can you help me with?","history":[]}'
+```
+
+The request accepts at most 20 history turns, and each message is limited to 4,000 characters. The endpoint returns `{"reply":"..."}`. Verify the graph and API without a live Gemini request:
+
+```bash
+.venv/bin/pytest tests/test_agent.py -v
+```
+
+In this graph, **State** is the shared conversation data (`messages`); **Nodes** are functions that process state (the assistant calls Gemini, and the placeholder tools node is reserved for later); **Edges** determine what runs next; and **StateGraph** connects the state schema, nodes, and edges into an executable workflow. For example, a user message enters the assistant node; if Gemini requests a tool, the conditional edge routes to the tools node and back to the assistant, otherwise it routes to the graph end.
+
 ## Qdrant collection
 
 The backend uses `qdrant-client` to create the configured collection automatically during FastAPI startup. The default collection is `hotel_documents`, configured with cosine distance and the same vector size as `GEMINI_EMBEDDING_DIMENSIONS` (768 by default). Startup validates an existing collection and fails with a configuration error if its vector size or distance does not match; it does not delete or recreate existing collections.
