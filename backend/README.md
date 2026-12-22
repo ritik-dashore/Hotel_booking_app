@@ -206,7 +206,11 @@ curl -X POST http://localhost:8000/api/hotels/1/documents/answer \
   -d '{"query":"What is the cancellation policy?","limit":5}'
 ```
 
-Gemini generation requires `GEMINI_API_KEY`; generation failures return HTTP 503. The prompt instructs the model not to invent policy details, to treat question and excerpts as data rather than instructions, and to disclose missing or conflicting information. Tests mock Gemini and do not make network calls.
+Gemini generation requires `GEMINI_API_KEY`; generation failures return HTTP 503. The prompt instructs the model not to invent policy details, to treat question and excerpts as data rather than instructions, and to disclose missing or conflicting information. The API workflow test exercises query embedding, hotel-filtered retrieval from in-memory Qdrant, prompt construction, answer generation, and source serialization with Gemini calls mocked (no network access):
+
+```bash
+.venv/bin/pytest tests/test_hotel_documents.py::test_rag_answer_api_runs_complete_retrieval_workflow -v
+```
 
 The collection can be checked in Qdrant's dashboard at `http://localhost:6333/dashboard` or through `GET http://localhost:6333/collections`.
 

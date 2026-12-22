@@ -1,3 +1,4 @@
+import json
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -7,6 +8,8 @@ from docx import Document
 from fastapi.testclient import TestClient
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+from qdrant_client import QdrantClient
+from qdrant_client.http.models import Distance, VectorParams
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -18,11 +21,13 @@ from app.database.session import Base
 from app.main import app
 from app.models import Hotel, HotelDocument, User, UserRole
 from app.services import hotel_document_service
+from app.services import gemini_embeddings, gemini_rag, qdrant_vector_store
 from app.services.hotel_document_service import (
     HotelDocumentAnswerError,
     HotelDocumentIndexingError,
     HotelDocumentSearchError,
 )
+from app.services.qdrant_vector_store import store_document_chunks
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
@@ -435,6 +440,82 @@ def test_customer_can_get_grounded_hotel_policy_answer(client_and_upload_dir, mo
     }
     assert search_calls == [(hotel_id, "When can I cancel?", 4)]
     assert generation_calls == [("When can I cancel?", sources)]
+
+
+def test_rag_answer_api_runs_complete_retrieval_workflow(client_and_upload_dir, monkeypatch):
+    client, _ = client_and_upload_dir
+    collection_name = "hotel_documents_workflow_test"
+    qdrant_client = QdrantClient(":memory:")
+    monkeypatch.setattr(get_settings(), "gemini_api_key", "test-key")
+    monkeypatch.setattr(get_settings(), "gemini_embedding_dimensions", 3)
+    monkeypatch.setattr(get_settings(), "gemini_generation_model", "test-generation-model")
+    monkeypatch.setattr(get_settings(), "qdrant_collection_name", collection_name)
+    qdrant_client.create_collection(
+        collection_name=collection_name,
+        vectors_config=VectorParams(size=3, distance=Distance.COSINE),
+    )
+    store_document_chunks(
+        hotel_id,
+        71,
+        ["Cancellations are refundable up to 48 hours before check-in."],
+        [[1.0, 0.0, 0.0]],
+        client=qdrant_client,
+    )
+    store_document_chunks(
+        hotel_id,
+        72,
+        ["Pets are not allowed in guest rooms."],
+        [[0.0, 1.0, 0.0]],
+        client=qdrant_client,
+    )
+    store_document_chunks(
+        hotel_id + 1,
+        73,
+        ["The other hotel has a different cancellation policy."],
+        [[1.0, 0.0, 0.0]],
+        client=qdrant_client,
+    )
+    monkeypatch.setattr(qdrant_vector_store, "_create_client", lambda: qdrant_client)
+
+    class FakeGeminiModels:
+        def __init__(self):
+            self.embedding_calls = []
+            self.generation_calls = []
+
+        def embed_content(self, **kwargs):
+            self.embedding_calls.append(kwargs)
+            return SimpleNamespace(
+                embeddings=[SimpleNamespace(values=[1.0, 0.0, 0.0]) for _ in kwargs["contents"]]
+            )
+
+        def generate_content(self, **kwargs):
+            self.generation_calls.append(kwargs)
+            return SimpleNamespace(text="The cancellation policy allows refunds up to 48 hours before check-in.")
+
+    fake_models = FakeGeminiModels()
+    fake_gemini_client = SimpleNamespace(models=fake_models)
+    monkeypatch.setattr(gemini_embeddings.genai, "Client", lambda **kwargs: fake_gemini_client)
+    monkeypatch.setattr(gemini_rag.genai, "Client", lambda **kwargs: fake_gemini_client)
+
+    response = client.post(
+        f"/api/hotels/{hotel_id}/documents/answer",
+        json={"query": "When can I get a cancellation refund?", "limit": 5},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["answer"] == "The cancellation policy allows refunds up to 48 hours before check-in."
+    assert [source["document_id"] for source in body["sources"]] == [71, 72]
+    assert all(source["document_id"] != 73 for source in body["sources"])
+    assert fake_models.embedding_calls[0]["config"].task_type == "RETRIEVAL_QUERY"
+    assert fake_models.embedding_calls[0]["contents"] == ["When can I get a cancellation refund?"]
+    generated_prompt = json.loads(fake_models.generation_calls[0]["contents"])
+    assert generated_prompt["customer_question"] == "When can I get a cancellation refund?"
+    assert {source["document_id"] for source in generated_prompt["hotel_policy_excerpts"]} == {71, 72}
+    assert all(
+        "other hotel" not in source["text"].lower()
+        for source in generated_prompt["hotel_policy_excerpts"]
+    )
 
 
 def test_hotel_policy_answer_skips_generation_without_retrieved_chunks(client_and_upload_dir, monkeypatch):

@@ -16,6 +16,9 @@
       <p class="eyebrow">{{ hotel.location }}</p>
       <h1>{{ hotel.name }}</h1>
       <p class="description">{{ hotel.description || 'Comfortable rooms and flexible stays.' }}</p>
+      <a class="support-link" [routerLink]="['/hotels', hotel.id, 'support']">
+        Ask AI about this hotel
+      </a>
 
       @if (amenities().length) {
         <div class="amenities">

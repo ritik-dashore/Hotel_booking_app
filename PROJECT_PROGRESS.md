@@ -2,7 +2,7 @@
 
 ## Current status
 
-Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through hotel search, customer booking, and an initial hotel-owner dashboard. The owner dashboard still needs additional management screens before Module 3.5 can be considered fully complete. Modules 4.1 through 4.9 are implemented; LangGraph and final integration remain.
+Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through hotel search, customer booking, an initial hotel-owner dashboard, and a hotel-specific AI support chat. The owner dashboard still needs additional management screens before Module 3.5 can be considered fully complete. Modules 4.1 through 4.9 are implemented; LangGraph and final integration remain.
 
 ## Completed work
 
@@ -31,6 +31,7 @@ Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through
 - **3.3 Hotel details and availability:** room listing, date/room validation, and availability request.
 - **3.4 Booking and cancellation UI:** explicit booking confirmation, booking details/history, cancellation, and refund status.
 - **3.5 Owner dashboard (partial):** owner hotel and room creation/deletion, hotel selection, and hotel booking list.
+- **6.1 AI support chat UI (initial):** customers can open a hotel-specific chat from its details page, ask policy questions, and view the Gemini answer with retrieved source passages.
 - **4.1 Document upload/local storage:** hotel owners can upload PDF, DOCX, and TXT documents for hotels they own using the dashboard; metadata is stored in SQLite and files are written to local upload storage. Uploads are limited to 10 MiB by default.
 - **4.2 Document text extraction:** PDF, DOCX, and UTF-8 TXT text is extracted during upload and persisted in SQLite. Owners can retrieve extracted text through an owner-only API endpoint. Invalid, encrypted, or textless documents are rejected; pre-existing documents are extracted lazily when requested.
 - **4.3 Text cleaning and recursive character splitting:** extracted text can be cleaned of control characters and excess whitespace while preserving paragraphs, then split into overlapping chunks using LangChain's recursive character splitter. Defaults are 1,000 characters with 200 characters of overlap.
@@ -39,7 +40,7 @@ Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through
 - **4.6 Hotel-specific chunk storage:** uploads are cleaned/split, embedded with Gemini, and upserted into Qdrant with `hotel_id`, `document_id`, `chunk_index`, and chunk text payload metadata. Deterministic point IDs make document reindexing idempotent. Owners can reindex older uploads through an owner-only endpoint.
 - **4.7 Hotel-specific similarity search:** customer policy queries are embedded with Gemini's `RETRIEVAL_QUERY` task type and searched in Qdrant using a `hotel_id` filter. The public search endpoint returns the best-matching chunks and scores, with validated query/limit input and service-unavailable handling for Gemini/Qdrant failures.
 - **4.8 RAG prompt and answer generation:** retrieved passages and the customer question are serialized into a structured prompt with source IDs. Gemini is instructed to answer only from policy excerpts, avoid inventing details, treat question/context as data, and disclose missing or conflicting policy details. `GEMINI_GENERATION_MODEL` selects the generation model; empty retrieval returns a fixed no-policy-found response without invoking Gemini.
-- **4.9 RAG API and tests:** `POST /api/hotels/{hotel_id}/documents/answer` returns the generated answer and its retrieved source passages. Prompt construction, mocked Gemini generation, empty retrieval, validation, and API error responses are covered by backend tests.
+- **4.9 RAG API and tests:** `POST /api/hotels/{hotel_id}/documents/answer` returns the generated answer and its retrieved source passages. An API-level workflow test covers query embedding, Qdrant hotel filtering, prompt construction, mocked Gemini generation, and source serialization; tests also cover empty retrieval, validation, and API error responses.
 
 ## Important files
 

@@ -1,0 +1,68 @@
+<main class="chat-page">
+  <a class="back-link" [routerLink]="hotel() ? ['/hotels', hotel()?.id] : ['/hotels']">Back to hotel</a>
+
+  @if (loadingHotel()) {
+    <p class="page-state">Loading hotel support...</p>
+  } @else if (!hotel()) {
+    <p class="page-state error" role="alert">{{ errorMessage() }}</p>
+  } @else {
+    <section class="chat-card" aria-label="AI hotel policy support">
+      <header class="chat-header">
+        <div class="assistant-mark" aria-hidden="true">AI</div>
+        <div>
+          <p class="eyebrow">Hotel policy assistant</p>
+          <h1>{{ hotel()?.name }}</h1>
+          <p class="subtitle">Answers are based on this hotel’s uploaded policies.</p>
+        </div>
+      </header>
+
+      <div class="conversation" role="log" aria-live="polite" aria-relevant="additions">
+        @for (message of messages(); track $index) {
+          <article class="message" [class.customer-message]="message.role === 'customer'">
+            <p class="message-label">{{ message.role === 'customer' ? 'You' : 'AI support' }}</p>
+            <p class="message-content">{{ message.content }}</p>
+            @if (message.sources?.length) {
+              <details class="sources">
+                <summary>Sources ({{ message.sources?.length }})</summary>
+                @for (source of message.sources; track $index) {
+                  <blockquote>
+                    <p>{{ source.text }}</p>
+                    <small>Document {{ source.document_id }} · passage {{ source.chunk_index + 1 }}</small>
+                  </blockquote>
+                }
+              </details>
+            }
+          </article>
+        }
+
+        @if (sending()) {
+          <p class="typing" role="status">Searching this hotel’s policies...</p>
+        }
+      </div>
+
+      @if (errorMessage()) {
+        <p class="error chat-error" role="alert">{{ errorMessage() }}</p>
+      }
+
+      <form class="composer" (ngSubmit)="sendMessage()">
+        <label for="customer-question">Your question</label>
+        <div class="composer-row">
+          <textarea
+            id="customer-question"
+            name="question"
+            [(ngModel)]="draft"
+            maxlength="2000"
+            rows="2"
+            placeholder="For example: What is the cancellation policy?"
+            [disabled]="sending()"
+            required
+          ></textarea>
+          <button type="submit" [disabled]="sending() || !draft.trim()">
+            {{ sending() ? 'Asking...' : 'Ask' }}
+          </button>
+        </div>
+        <p class="disclaimer">AI answers can make mistakes. Check the source passages for policy details.</p>
+      </form>
+    </section>
+  }
+</main>

@@ -49,6 +49,8 @@ Persistent volumes: `sqlite_data`, `upload_data`, and `qdrant_data`. The fronten
 
 Hotel-owner documents (PDF, DOCX, TXT; 10 MiB default limit) are stored in the `upload_data` volume for Docker, or `backend/uploads` for local development. Text is extracted during upload and saved in SQLite; it is also split, embedded with Gemini, and stored in Qdrant with hotel/document metadata. Set `GEMINI_API_KEY` in `backend/.env` for local use, or in the root `.env` for Docker Compose. The public `POST /api/hotels/{hotel_id}/documents/answer` endpoint retrieves matching hotel-specific policy passages and returns a Gemini-generated answer with its source passages. `POST .../documents/search` remains available to inspect retrieved passages without generation.
 
+To try policy chat in the frontend, open a hotel’s details page and select **Ask AI about this hotel**. The chat is scoped to that hotel’s uploaded documents and displays the retrieved source passages alongside each answer.
+
 ## Verification
 
 ```bash
