@@ -4,12 +4,20 @@ FastAPI backend for the learning-focused hotel booking marketplace. It includes 
 
 ## Setup
 
+From the repository root, start Qdrant first; the API initializes its collection during startup:
+
+```bash
+docker compose up -d qdrant
+```
+
+Then from `backend/`, create the local environment file, set a private `JWT_SECRET_KEY`, and add `GEMINI_API_KEY` if you want to use Gemini, RAG, or agent features. The key is not required for traditional hotel APIs.
+
 ```bash
 cd backend
-python3 -m venv .venv
+cp .env.example .env
+python3.14 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
 ```
 
 ## Run
@@ -29,7 +37,7 @@ For direct local development, open:
 pytest -v
 ```
 
-SQLite is configured with `DATABASE_URL=sqlite:///./hotel_booking.db` by default. The database file is created automatically when FastAPI starts. `JWT_SECRET_KEY` must be changed from the example value for any deployment beyond local learning.
+SQLite is configured with `DATABASE_URL=sqlite:///./hotel_booking.db` by default. The database file is created automatically when FastAPI starts. Never use the example JWT secret outside a disposable local environment.
 
 ## Database models
 
