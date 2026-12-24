@@ -2,7 +2,7 @@
 
 ## Current status
 
-Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through hotel search, customer booking, an initial hotel-owner dashboard, and a hotel-specific AI support chat. The owner dashboard still needs additional management screens before Module 3.5 can be considered fully complete. Modules 4.1 through 4.9 and the LangGraph/Gemini conversational agent foundation, SQLite-backed conversation management, and hotel search tool are implemented; other service tools and final integration remain.
+Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through hotel search, customer booking, an initial hotel-owner dashboard, and a hotel-specific AI support chat. The owner dashboard still needs additional management screens before Module 3.5 can be considered fully complete. Modules 4.1 through 4.9 and the LangGraph/Gemini conversational agent foundation, SQLite-backed conversation management, search and booking-management tools, RAG retrieval, and persistent hotel-staff handoff are implemented; remaining integration and UI work is tracked below.
 
 ## Completed work
 
@@ -47,6 +47,9 @@ Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through
 - **5.5 Room search and availability tools:** the agent can search individual rooms by location, nightly price, capacity, category, and hotel amenity IDs. Results include hotel/room IDs. A separate availability tool checks requested dates and room count through the existing availability service, counting overlapping confirmed bookings; it does not reserve inventory.
 - **5.6 Booking creation tool:** authenticated customers can ask the agent to create a booking. The tool first returns a priced quote; the backend requires a matching quote in conversation state and a clear confirmation in the latest customer message before creating the booking. It rechecks availability and calls the existing booking service. Anonymous chat remains available without access to the booking tool.
 - **5.7 Booking details, cancellation, and refund status tools:** authenticated customers can retrieve details and refund status only for their own booking IDs. Cancellation first returns a booking/refund preview and leaves the booking unchanged; a separate explicit confirmation must match that exact preview before the existing cancellation service is called. Ownership, cancellation eligibility, refund calculation, and status handling reuse the booking service.
+- **5.8 RAG policy retrieval tool:** the agent can retrieve relevant passages for one hotel ID using the existing Gemini-embedding and hotel-filtered Qdrant search service. It returns document/chunk sources for grounded answers, reports missing policy passages distinctly, and does not ask the model to invent or answer policies without retrieved source text.
+- **5.9 Confirmation and human handoff:** booking and cancellation actions retain their matching-quote and explicit-confirmation safeguards. Authenticated customers can ask the agent to open or reuse a hotel-specific staff conversation; the handoff message includes the reason and recent conversation context. Protected customer/owner APIs support listing conversations, exchanging messages, and closing a thread, with customer and hotel-owner access checks. The initial workflow supports polling but does not send notifications.
+- **5.10 Agent errors and end-to-end tests:** malformed/empty graph responses are rejected, unexpected invocation and checkpoint failures are logged and surfaced as sanitized HTTP 503 responses, and tool exceptions are logged and converted to non-sensitive failure messages that prohibit success claims. Tests cover these error paths and missing configuration. An authenticated FastAPI-to-LangGraph integration test exercises room search, date availability, booking quote, and explicit-confirmation creation using isolated SQLite and deterministic model/checkpointer substitutes; no live Gemini or Qdrant calls are made. Staff handoff and permission tests remain covered separately.
 
 ## Important files
 
@@ -127,14 +130,15 @@ All endpoints are prefixed with `/api`.
 - Add amenity assignment/management UI to the owner dashboard; backend amenity endpoints are available.
 - Decide/implement owner cancellation-request handling if required; current dashboard only lists bookings and customer cancellation is direct.
 
-### Module 5 onward
+### Remaining integration work
 
-- Add availability, booking, cancellation, refund, and RAG tools using backend services; add explicit action confirmation, human handoff, and tests.
+- Add an Angular staff-chat interface and customer entry points for the handoff thread (Module 6.1/6.3).
+- Complete full-application frontend/backend end-to-end testing and Docker deployment integration (Module 6.4/6.5); Module 5 now has an isolated backend agent-flow integration test.
 
 ### Not started
 
-- Remaining Module 5: LangGraph service-function tools, explicit confirmation nodes, handoff and tests.
-- Module 6: AI chat UI, staff messaging, end-to-end testing and deployment/documentation integration.
+- Module 3.5 owner dashboard remains partial.
+- Module 6: AI chat UI, Angular staff messaging, end-to-end testing, and deployment integration.
 
 ## Verification
 

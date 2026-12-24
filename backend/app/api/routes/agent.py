@@ -6,7 +6,9 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from app.api.routes.auth import get_optional_current_user
 from app.ai.agent.graph import (
+    AgentConfigurationError,
     AgentError,
+    AgentInvocationError,
     ConversationNotFoundError,
     delete_conversation,
     get_conversation_messages,
@@ -48,9 +50,15 @@ def chat(
             user_role=current_user.role if current_user is not None else None,
         )
     except AgentError as error:
+        if isinstance(error, AgentConfigurationError):
+            detail = "The AI assistant is not configured. Please contact the administrator."
+        elif isinstance(error, AgentInvocationError):
+            detail = "The AI assistant could not complete the request. Please try again."
+        else:
+            detail = "The AI assistant request failed. Please try again."
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(error),
+            detail=detail,
         ) from error
     return ConversationResponse(conversation_id=conversation_id, reply=reply)
 

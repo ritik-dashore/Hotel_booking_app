@@ -180,7 +180,7 @@ Calling this example contacts Google's Gemini API and may incur API usage. Unit 
 
 ## LangGraph conversational agent
 
-The agent lives in `app/ai/agent/`. It uses a typed `AgentState` containing the conversation messages, a Gemini chat model, and a LangGraph `StateGraph` with an assistant node. Its tools reuse backend services to search hotels, search individual rooms, check date-specific room availability, create customer bookings, retrieve customer booking details, cancel customer bookings, and check refund status. Room search supports location, nightly price, guest capacity, room category, and hotel amenity ID filters; results include hotel and room IDs for availability lookup. Availability checks need those IDs, check-in/check-out dates, and an optional number of rooms. Booking creation requires customer login and a separate explicit confirmation of a matching quote. Cancellation is previewed with its refund amount before a separate explicit confirmation; booking-management tools are customer-scoped.
+The agent lives in `app/ai/agent/`. It uses a typed `AgentState` containing the conversation messages, a Gemini chat model, and a LangGraph `StateGraph` with an assistant node. Its tools reuse backend services to search hotels, search individual rooms, check date-specific room availability, retrieve hotel-specific policy passages with RAG, create customer bookings, retrieve customer booking details, cancel customer bookings, check refund status, and request a hotel-staff handoff. Room search supports location, nightly price, guest capacity, room category, and hotel amenity ID filters; results include hotel and room IDs for availability lookup. Availability checks need those IDs, check-in/check-out dates, and an optional number of rooms. RAG retrieval filters sources to one hotel ID and the agent must base hotel policy answers only on returned passages, stating when no relevant source is found. Booking creation requires customer login and a separate explicit confirmation of a matching quote. Cancellation is previewed with its refund amount before a separate explicit confirmation; booking-management tools are customer-scoped.
 
 Conversation messages are checkpointed in the same SQLite database configured by `DATABASE_URL`. The `conversation_id` returned from the first request identifies the thread and lets the graph reload its message state on future requests. Keep this ID private; anyone who has it can access that conversation because these starter conversation endpoints do not yet require authentication.
 
@@ -209,19 +209,36 @@ The history endpoint returns saved user/assistant messages. The delete endpoint 
 .venv/bin/pytest tests/test_agent.py -v
 ```
 
+Agent setup/configuration errors and unexpected model/graph failures return HTTP 503 with a customer-safe message. Unexpected invocation and conversation checkpoint failures are logged on the backend; tool execution errors are logged and passed to the assistant as a sanitized failure that explicitly forbids claiming success. Provider-specific exception details are not returned in the API response or exposed to the assistant. Invalid requests still return FastAPI validation errors (HTTP 422), and missing conversation history returns HTTP 404.
+
 For example, send `"Find rooms in Goa for at least 3 guests under 5000 per night"` as the message. Gemini can call `search_rooms`; results include `hotel_id` and `room_id`. For a date-specific request, the agent can then call `check_room_availability` using those IDs and the requested dates. The availability tool uses the existing availability service, including overlapping confirmed bookings, and reports the available quantity. It does not create a booking or reserve inventory. `search_hotels` returns at most 10 hotels and `search_rooms` returns at most 20 rooms. Amenity filters use amenity IDs, not names.
 
 To use booking-management tools through the agent, send a valid customer JWT in the `Authorization: Bearer <token>` header to `POST /api/agent/chat`. In Swagger's **Authorize** dialog, paste only the `access_token` value from `/api/auth/login` (do not add the `Bearer ` prefix; Swagger adds it). The token must belong to a user whose role is `customer`; a hotel-owner token is valid authentication but cannot access customer bookings. Regular chat remains available without authentication. Start a new conversation without a `conversation_id` first; the API returns a new ID. Do not reuse the Swagger example ID `3fa85f64-5717-4562-b3fc-2c963f66afa6` or an old unauthenticated conversation when testing booking, because checkpointed messages remain in that thread. To create a booking, the agent first creates a quote and asks the customer to confirm its hotel, room, dates, number of rooms, and total price. The backend creates the booking only after the next message explicitly confirms that matching quote; it rechecks availability before creation. To cancel, ask for cancellation using the booking ID. The agent shows the booking and estimated refund first, then cancels only after a separate explicit confirmation of that preview. To check a refund, ask for refund status and provide the booking ID if needed; the tool reports booking status, refund status, amount, and cancellation date for the authenticated customer's own booking only. The tools use existing booking services and do not accept a customer ID from the model.
 
+### Hotel staff handoff
+
+The staff handoff tool is available to authenticated customers. Ask the agent to connect you with staff and specify the hotel if it is not already clear. The agent creates or reuses an open conversation for that customer and hotel, saves a handoff context message containing the reason and recent conversation excerpts, and returns a staff conversation ID. A staff account must belong to the hotel owner to list or reply to that conversation. Customers and owners use these protected endpoints with their JWT:
+
+```text
+GET  /api/staff-chat/conversations
+GET  /api/staff-chat/conversations/{conversation_id}/messages
+POST /api/staff-chat/conversations/{conversation_id}/messages
+POST /api/staff-chat/conversations/{conversation_id}/close
+```
+
+Send a message as JSON, for example `{"content":"I will arrive at 4 PM."}`. The customer and hotel owner can exchange messages until either side closes the conversation; closed threads are read-only. This starter flow persists messages and supports polling the messages endpoint. It does not send push/email notifications or claim that a staff member has seen or answered the handoff. The Angular staff-chat interface remains part of Module 6.
+
 After updating code while running with Docker Compose, rebuild and restart the backend (`docker compose up --build -d backend`) before testing in Swagger. The backend container does not mount source code for live reload.
 
-In this graph, **State** is the shared conversation data (`messages`); **Nodes** are functions that process state (the assistant calls Gemini and the tool node runs hotel, room, availability, booking, booking-detail, cancellation, or refund-status tools); **Edges** determine what runs next; and **StateGraph** connects the state schema, nodes, and edges into an executable workflow. If Gemini asks to use a tool, the conditional edge routes to the tool node and then back to the assistant; otherwise the graph ends after its reply.
+In this graph, **State** is the shared conversation data (`messages`); **Nodes** are functions that process state (the assistant calls Gemini and the tool node runs hotel, room, availability, RAG retrieval, booking, booking-detail, cancellation, refund-status, or staff-handoff tools); **Edges** determine what runs next; and **StateGraph** connects the state schema, nodes, and edges into an executable workflow. If Gemini asks to use a tool, the conditional edge routes to the tool node and then back to the assistant; otherwise the graph ends after its reply.
 
 Run the focused tool and graph tests with:
 
 ```bash
-.venv/bin/pytest tests/test_agent_hotel_search.py tests/test_agent_room_tools.py tests/test_agent_booking.py tests/test_agent_booking_management.py tests/test_agent.py tests/test_bookings.py -v
+.venv/bin/pytest tests/test_agent_hotel_search.py tests/test_agent_room_tools.py tests/test_agent_rag.py tests/test_agent_booking.py tests/test_agent_booking_management.py tests/test_agent.py tests/test_agent_e2e.py tests/test_staff_chat.py tests/test_bookings.py -v
 ```
+
+`test_agent_e2e.py` sends authenticated HTTP requests through the actual FastAPI agent route and LangGraph, using an isolated SQLite database, an in-memory checkpointer, and a deterministic fake model. It verifies room search, date availability, the booking quote gate, and creation only after customer confirmation. The test does not call Gemini or Qdrant. This is backend agent-flow integration coverage; it is separate from the full frontend/deployment end-to-end testing in Module 6.
 
 ## Qdrant collection
 

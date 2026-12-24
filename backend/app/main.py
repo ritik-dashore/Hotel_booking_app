@@ -12,6 +12,7 @@ from app.api.routes.availability import router as availability_router
 from app.api.routes.bookings import router as bookings_router
 from app.api.routes.hotel_documents import router as hotel_documents_router
 from app.api.routes.agent import router as agent_router
+from app.api.routes.staff_chat import router as staff_chat_router
 from app.ai.agent.checkpointer import close_checkpointer
 from app.core.config import get_settings
 from app.database import create_db_and_tables
@@ -55,6 +56,7 @@ def create_app() -> FastAPI:
     app.include_router(bookings_router, prefix=settings.api_prefix)
     app.include_router(hotel_documents_router, prefix=settings.api_prefix)
     app.include_router(agent_router, prefix=settings.api_prefix)
+    app.include_router(staff_chat_router, prefix=settings.api_prefix)
 
     return app
 

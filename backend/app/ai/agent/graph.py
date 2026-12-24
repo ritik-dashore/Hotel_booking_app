@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Sequence
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -16,10 +17,14 @@ from app.ai.agent.booking_management_tools import (
 )
 from app.ai.agent.checkpointer import CheckpointerConfigurationError, get_checkpointer
 from app.ai.agent.hotel_search import search_hotels
+from app.ai.agent.rag_tool import search_hotel_policies
 from app.ai.agent.room_tools import check_room_availability, search_rooms
+from app.ai.agent.staff_handoff_tool import create_staff_handoff_tool
 from app.ai.agent.state import AgentState
 from app.core.config import get_settings
 from app.models.user import UserRole
+
+logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = (
     "You are a friendly conversational assistant for a hotel booking marketplace. "
@@ -28,10 +33,15 @@ SYSTEM_PROMPT = (
     "availability question, use check_room_availability with the hotel and room IDs from search "
     "results; ask for missing dates or room IDs rather than guessing. Base hotel and room details "
     "only on tool results. Do not claim a room is available without checking its requested dates. "
+    "When asked about a hotel's cancellation, refund, check-in, or other policy, use "
+    "search_hotel_policies for the requested hotel's ID. Answer only from its retrieved passages, "
+    "identify the source document and passage when useful, and say when no relevant policy is found. "
+    "Ask which hotel the customer means if its ID is not known; never use another hotel's documents. "
     "Explain when no matching hotels or rooms are found. Do not invent booking IDs or claim a booking "
-    "was created unless the create_booking tool confirms success. Hotel policies are not available yet."
+    "was created unless the create_booking tool confirms success. If a tool fails or returns an error, "
+    "state clearly that the requested operation did not complete and never claim it succeeded."
 )
-TOOLS: list[BaseTool] = [search_hotels, search_rooms, check_room_availability]
+TOOLS: list[BaseTool] = [search_hotels, search_rooms, check_room_availability, search_hotel_policies]
 
 
 class AgentError(Exception):
@@ -62,6 +72,18 @@ def create_gemini_chat_model() -> ChatGoogleGenerativeAI:
     )
 
 
+def _handle_tool_error(error: Exception) -> str:
+    logger.error(
+        "Agent tool execution failed: %s",
+        error,
+        exc_info=(type(error), error, error.__traceback__),
+    )
+    return (
+        "The requested operation did not complete because a tool failed. "
+        "Do not claim success; explain that the customer can retry or provide corrected information."
+    )
+
+
 def build_agent_graph(
     model: BaseChatModel | None = None,
     tools: Sequence[BaseTool] | None = None,
@@ -73,6 +95,7 @@ def build_agent_graph(
     registered_tools = list(TOOLS if tools is None else tools)
     if tools is None and customer_id is not None:
         registered_tools.append(create_booking_tool(customer_id))
+        registered_tools.append(create_staff_handoff_tool(customer_id))
         registered_tools.extend(
             [
                 create_booking_details_tool(customer_id),
@@ -90,13 +113,19 @@ def build_agent_graph(
             "number of rooms, and total price, then ask for explicit confirmation. Only call it again with "
             "confirmed=true after the customer explicitly confirms that matching quote in a later message. "
             "A bare booking request is not confirmation. If the customer changes any booking detail, request "
-            "a new quote. Use get_booking_details when the customer asks about their reservation and "
+            "a new quote. Use search_hotel_policies for hotel policy questions, grounding the answer only in "
+            "the returned passages. Use get_booking_details when the customer asks about their reservation and "
             "get_refund_status when they ask about a refund. For "
             "cancellation requests, use get_booking_details to identify the customer's booking when needed, "
             "then call cancel_booking with confirmed=false to show a cancellation and refund preview. Ask the "
             "customer to confirm that exact booking and refund amount. Call cancel_booking again with "
             "confirmed=true only after explicit confirmation in the next customer message. Never claim a "
-            "booking was cancelled unless the tool returns status cancelled."
+            "booking was cancelled unless the tool returns status cancelled. When the customer requests a "
+            "human or hotel staff, or the issue needs staff intervention, ask which hotel if necessary and "
+            "use search_hotels to resolve a hotel name to its ID rather than guessing; clarify if multiple "
+            "hotels match. Then call request_human_handoff. Tell them the returned staff conversation ID "
+            "and how to continue "
+            "the staff chat. Do not claim a staff member has replied until a staff message is returned."
         )
     elif user_role == UserRole.HOTEL_OWNER:
         system_prompt += (
@@ -106,8 +135,10 @@ def build_agent_graph(
         )
     else:
         system_prompt += (
-            " Booking creation, booking details, and cancellation require the customer to log in first. "
-            "Do not claim to access, change, or cancel bookings."
+            " Hotel policy answers must use search_hotel_policies and only its returned passages. "
+            "Booking creation, booking details, and cancellation require the customer to log in first. "
+            "Do not claim to access, change, or cancel bookings. Contacting hotel staff through the agent "
+            "also requires a customer login."
         )
 
     def assistant(state: AgentState) -> dict[str, list[BaseMessage]]:
@@ -116,7 +147,10 @@ def build_agent_graph(
 
     graph_builder = StateGraph(AgentState)
     graph_builder.add_node("assistant", assistant)
-    graph_builder.add_node("tools", ToolNode(registered_tools))
+    graph_builder.add_node(
+        "tools",
+        ToolNode(registered_tools, handle_tool_errors=_handle_tool_error),
+    )
     graph_builder.add_edge(START, "assistant")
     graph_builder.add_conditional_edges(
         "assistant",
@@ -140,30 +174,42 @@ def run_conversation(
             {"messages": [*history, HumanMessage(content=message)]},
             config={"configurable": {"thread_id": conversation_id}},
         )
+        messages = result.get("messages") if isinstance(result, dict) else None
+        if not isinstance(messages, list) or not messages:
+            raise AgentInvocationError("The AI assistant returned an unexpected response")
+        response = messages[-1]
+        if not isinstance(response, AIMessage):
+            raise AgentInvocationError("The AI assistant returned an unexpected response")
+
+        if isinstance(response.content, str):
+            response_text = response.content.strip()
+        elif isinstance(response.content, list):
+            response_text = "".join(
+                block if isinstance(block, str) else block.get("text", "")
+                for block in response.content
+                if isinstance(block, str)
+                or (
+                    isinstance(block, dict)
+                    and block.get("type") == "text"
+                    and isinstance(block.get("text"), str)
+                )
+            ).strip()
+        else:
+            raise AgentInvocationError("The AI assistant returned an unexpected response")
+
+        if not response_text:
+            raise AgentInvocationError("The AI assistant returned an empty response")
+        return response_text
     except CheckpointerConfigurationError as error:
         raise AgentConfigurationError(str(error)) from error
+    except AgentInvocationError as error:
+        logger.error("AI assistant returned an invalid response: %s", error)
+        raise
     except AgentError:
         raise
     except Exception as error:
+        logger.exception("AI conversation failed")
         raise AgentInvocationError("The AI assistant could not complete the conversation") from error
-
-    response = result["messages"][-1]
-    if not isinstance(response, AIMessage):
-        raise AgentInvocationError("The AI assistant returned an unexpected response")
-
-    if isinstance(response.content, str):
-        response_text = response.content.strip()
-    else:
-        response_text = "".join(
-            block if isinstance(block, str) else block.get("text", "")
-            for block in response.content
-            if isinstance(block, str)
-            or (isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str))
-        ).strip()
-
-    if not response_text:
-        raise AgentInvocationError("The AI assistant returned an empty response")
-    return response_text
 
 
 def get_conversation_messages(conversation_id: str) -> list[AnyMessage]:
@@ -174,6 +220,7 @@ def get_conversation_messages(conversation_id: str) -> list[AnyMessage]:
     except CheckpointerConfigurationError as error:
         raise AgentConfigurationError(str(error)) from error
     except Exception as error:
+        logger.exception("Failed to load agent conversation")
         raise AgentInvocationError("The conversation could not be loaded") from error
 
     if checkpoint is None:
@@ -196,4 +243,5 @@ def delete_conversation(conversation_id: str) -> None:
     except CheckpointerConfigurationError as error:
         raise AgentConfigurationError(str(error)) from error
     except Exception as error:
+        logger.exception("Failed to delete agent conversation")
         raise AgentInvocationError("The conversation could not be deleted") from error

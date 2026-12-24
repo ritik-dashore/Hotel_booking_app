@@ -6,7 +6,16 @@ from app.database.session import Base, SessionLocal, engine, get_db
 
 
 def create_db_and_tables() -> None:
-    from app.models import Amenity, Booking, Hotel, HotelDocument, Room, User
+    from app.models import (
+        Amenity,
+        Booking,
+        Hotel,
+        HotelDocument,
+        Room,
+        StaffChatConversation,
+        StaffChatMessage,
+        User,
+    )
     from app.models.connectivity_test import DatabaseConnectivityTest
 
     Base.metadata.create_all(bind=engine)

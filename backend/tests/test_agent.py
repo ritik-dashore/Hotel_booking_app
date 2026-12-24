@@ -82,6 +82,38 @@ def test_run_conversation_extracts_text_from_content_blocks(monkeypatch):
     assert reply == "Hello! How can I help?"
 
 
+@pytest.mark.parametrize(
+    "messages",
+    [
+        [],
+        [HumanMessage(content="not an assistant response")],
+    ],
+)
+def test_run_conversation_rejects_malformed_graph_results(monkeypatch, messages):
+    class MalformedGraph:
+        def invoke(self, *_args, **_kwargs):
+            return {"messages": messages}
+
+    monkeypatch.setattr(agent_graph, "build_agent_graph", lambda **_kwargs: MalformedGraph())
+
+    with pytest.raises(agent_graph.AgentInvocationError, match="unexpected response"):
+        agent_graph.run_conversation("malformed-response-test", "Hello")
+
+
+def test_run_conversation_wraps_and_logs_model_failures(monkeypatch, caplog):
+    class FailingGraph:
+        def invoke(self, *_args, **_kwargs):
+            raise RuntimeError("provider-specific failure detail")
+
+    monkeypatch.setattr(agent_graph, "build_agent_graph", lambda **_kwargs: FailingGraph())
+
+    with pytest.raises(agent_graph.AgentInvocationError, match="could not complete"):
+        agent_graph.run_conversation("model-failure-test", "Hello")
+
+    assert "AI conversation failed" in caplog.text
+    assert "provider-specific failure detail" in caplog.text
+
+
 def test_conditional_edge_executes_registered_tool_then_returns_to_assistant():
     @tool
     def example_lookup(value: str) -> str:
@@ -113,6 +145,44 @@ def test_conditional_edge_executes_registered_tool_then_returns_to_assistant():
     assert result["messages"][-1].content == "looked up hotel"
     assert [message.type for message in result["messages"]].count("tool") == 1
     assert model.bound_tools == [example_lookup]
+
+
+def test_tool_failures_are_logged_and_reported_without_exposing_exception_details(caplog):
+    @tool
+    def failing_lookup(value: str) -> str:
+        """Raise an internal error for testing tool failure handling."""
+        raise RuntimeError(f"database password unavailable for {value}")
+
+    def respond(messages):
+        if messages[-1].type == "human":
+            return AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "failing_lookup",
+                        "args": {"value": "hotel"},
+                        "id": "failing-tool-test",
+                        "type": "tool_call",
+                    }
+                ],
+            )
+        assert messages[-1].type == "tool"
+        assert "database password unavailable" not in messages[-1].content
+        return AIMessage(content="The lookup did not complete; please try again.")
+
+    graph = agent_graph.build_agent_graph(
+        FakeToolCallingModel(respond),
+        tools=[failing_lookup],
+        checkpointer=MemorySaver(),
+    )
+    result = graph.invoke(
+        {"messages": [HumanMessage(content="Look up the hotel")]},
+        config={"configurable": {"thread_id": "tool-error-test"}},
+    )
+
+    assert result["messages"][-1].content == "The lookup did not complete; please try again."
+    assert "Agent tool execution failed" in caplog.text
+    assert "database password unavailable" in caplog.text
 
 
 def test_conversation_endpoint_passes_history_and_returns_assistant_reply(monkeypatch):
@@ -265,7 +335,30 @@ def test_conversation_endpoint_returns_service_unavailable_for_agent_errors(monk
     response = client.post("/api/agent/chat", json={"message": "Hello"})
 
     assert response.status_code == 503
-    assert response.json()["detail"] == "GEMINI_API_KEY is required"
+    assert response.json()["detail"] == (
+        "The AI assistant is not configured. Please contact the administrator."
+    )
+    assert "GEMINI_API_KEY" not in response.text
+
+
+def test_conversation_endpoint_returns_sanitized_service_error(monkeypatch):
+    class FailingModel:
+        def bind_tools(self, _tools):
+            return self
+
+        def invoke(self, _messages):
+            raise RuntimeError("provider-specific failure detail")
+
+    monkeypatch.setattr(agent_graph, "create_gemini_chat_model", FailingModel)
+    monkeypatch.setattr(agent_graph, "get_checkpointer", MemorySaver)
+
+    response = client.post("/api/agent/chat", json={"message": "Hello"})
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "The AI assistant could not complete the request. Please try again."
+    )
+    assert "provider-specific failure detail" not in response.text
 
 
 def test_conversation_endpoint_persists_and_manages_thread_history(monkeypatch, tmp_path):
