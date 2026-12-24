@@ -12,6 +12,7 @@ from app.api.routes.availability import router as availability_router
 from app.api.routes.bookings import router as bookings_router
 from app.api.routes.hotel_documents import router as hotel_documents_router
 from app.api.routes.agent import router as agent_router
+from app.ai.agent.checkpointer import close_checkpointer
 from app.core.config import get_settings
 from app.database import create_db_and_tables
 from app.services.qdrant_vector_store import ensure_vector_collection
@@ -21,7 +22,10 @@ from app.services.qdrant_vector_store import ensure_vector_collection
 async def lifespan(app: FastAPI):
     create_db_and_tables()
     ensure_vector_collection()
-    yield
+    try:
+        yield
+    finally:
+        close_checkpointer()
 
 
 def create_app() -> FastAPI:

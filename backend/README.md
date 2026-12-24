@@ -180,23 +180,48 @@ Calling this example contacts Google's Gemini API and may incur API usage. Unit 
 
 ## LangGraph conversational agent
 
-The basic agent lives in `app/ai/agent/`. It uses a typed `AgentState` containing the conversation messages, a Gemini chat model, and a LangGraph `StateGraph` with an assistant node. A conditional edge routes model tool calls to a tool node; no tools are registered in the production agent yet, and hotel/booking tools are intentionally out of scope for this first step. Without a tool call, the graph ends after the assistant response. The graph builder accepts optional tools so the route can be tested now with a harmless test-only tool.
+The agent lives in `app/ai/agent/`. It uses a typed `AgentState` containing the conversation messages, a Gemini chat model, and a LangGraph `StateGraph` with an assistant node. Its tools reuse backend services to search hotels, search individual rooms, check date-specific room availability, create customer bookings, retrieve customer booking details, cancel customer bookings, and check refund status. Room search supports location, nightly price, guest capacity, room category, and hotel amenity ID filters; results include hotel and room IDs for availability lookup. Availability checks need those IDs, check-in/check-out dates, and an optional number of rooms. Booking creation requires customer login and a separate explicit confirmation of a matching quote. Cancellation is previewed with its refund amount before a separate explicit confirmation; booking-management tools are customer-scoped.
 
-Set `GEMINI_API_KEY` and optionally `GEMINI_CHAT_MODEL` (default: `gemini-2.5-flash`). Send a message to `POST /api/agent/chat`; include prior user/assistant turns to continue a conversation:
+Conversation messages are checkpointed in the same SQLite database configured by `DATABASE_URL`. The `conversation_id` returned from the first request identifies the thread and lets the graph reload its message state on future requests. Keep this ID private; anyone who has it can access that conversation because these starter conversation endpoints do not yet require authentication.
+
+Set `GEMINI_API_KEY` and optionally `GEMINI_CHAT_MODEL` (default: `gemini-2.5-flash`). Start a conversation by sending a message to `POST /api/agent/chat`:
 
 ```bash
 curl -X POST http://localhost:8000/api/agent/chat \
   -H "Content-Type: application/json" \
-  -d '{"message":"Hello, what can you help me with?","history":[]}'
+  -d '{"message":"Hello, what can you help me with?"}'
 ```
 
-The request accepts at most 20 history turns, and each message is limited to 4,000 characters. The endpoint returns `{"reply":"..."}`. Verify the graph and API without a live Gemini request:
+The response contains a `conversation_id` and `reply`. Continue the same thread by including that ID and only the new message—do not resend its previous history:
+
+```bash
+curl -X POST http://localhost:8000/api/agent/chat \
+  -H "Content-Type: application/json" \
+  -d '{"conversation_id":"<id-from-response>","message":"Can you explain more?"}'
+
+curl http://localhost:8000/api/agent/conversations/<id-from-response>
+curl -X DELETE http://localhost:8000/api/agent/conversations/<id-from-response>
+```
+
+The history endpoint returns saved user/assistant messages. The delete endpoint permanently removes the thread’s checkpoint data. For compatibility, a new thread can optionally be seeded with at most 20 history turns; each message is limited to 4,000 characters. The test suite verifies that a thread remains available after its SQLite connection is reopened:
 
 ```bash
 .venv/bin/pytest tests/test_agent.py -v
 ```
 
-In this graph, **State** is the shared conversation data (`messages`); **Nodes** are functions that process state (the assistant calls Gemini, and the placeholder tools node is reserved for later); **Edges** determine what runs next; and **StateGraph** connects the state schema, nodes, and edges into an executable workflow. For example, a user message enters the assistant node; if Gemini requests a tool, the conditional edge routes to the tools node and back to the assistant, otherwise it routes to the graph end.
+For example, send `"Find rooms in Goa for at least 3 guests under 5000 per night"` as the message. Gemini can call `search_rooms`; results include `hotel_id` and `room_id`. For a date-specific request, the agent can then call `check_room_availability` using those IDs and the requested dates. The availability tool uses the existing availability service, including overlapping confirmed bookings, and reports the available quantity. It does not create a booking or reserve inventory. `search_hotels` returns at most 10 hotels and `search_rooms` returns at most 20 rooms. Amenity filters use amenity IDs, not names.
+
+To use booking-management tools through the agent, send a valid customer JWT in the `Authorization: Bearer <token>` header to `POST /api/agent/chat`. In Swagger's **Authorize** dialog, paste only the `access_token` value from `/api/auth/login` (do not add the `Bearer ` prefix; Swagger adds it). The token must belong to a user whose role is `customer`; a hotel-owner token is valid authentication but cannot access customer bookings. Regular chat remains available without authentication. Start a new conversation without a `conversation_id` first; the API returns a new ID. Do not reuse the Swagger example ID `3fa85f64-5717-4562-b3fc-2c963f66afa6` or an old unauthenticated conversation when testing booking, because checkpointed messages remain in that thread. To create a booking, the agent first creates a quote and asks the customer to confirm its hotel, room, dates, number of rooms, and total price. The backend creates the booking only after the next message explicitly confirms that matching quote; it rechecks availability before creation. To cancel, ask for cancellation using the booking ID. The agent shows the booking and estimated refund first, then cancels only after a separate explicit confirmation of that preview. To check a refund, ask for refund status and provide the booking ID if needed; the tool reports booking status, refund status, amount, and cancellation date for the authenticated customer's own booking only. The tools use existing booking services and do not accept a customer ID from the model.
+
+After updating code while running with Docker Compose, rebuild and restart the backend (`docker compose up --build -d backend`) before testing in Swagger. The backend container does not mount source code for live reload.
+
+In this graph, **State** is the shared conversation data (`messages`); **Nodes** are functions that process state (the assistant calls Gemini and the tool node runs hotel, room, availability, booking, booking-detail, cancellation, or refund-status tools); **Edges** determine what runs next; and **StateGraph** connects the state schema, nodes, and edges into an executable workflow. If Gemini asks to use a tool, the conditional edge routes to the tool node and then back to the assistant; otherwise the graph ends after its reply.
+
+Run the focused tool and graph tests with:
+
+```bash
+.venv/bin/pytest tests/test_agent_hotel_search.py tests/test_agent_room_tools.py tests/test_agent_booking.py tests/test_agent_booking_management.py tests/test_agent.py tests/test_bookings.py -v
+```
 
 ## Qdrant collection
 
