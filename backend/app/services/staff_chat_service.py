@@ -89,6 +89,50 @@ def get_staff_conversations(db: Session, user: User) -> list[dict]:
     return [_conversation_response(db, conversation) for conversation in conversations]
 
 
+def start_staff_conversation(
+    db: Session,
+    customer: User,
+    hotel_id: int,
+    content: str,
+) -> dict:
+    if customer.role != UserRole.CUSTOMER:
+        raise StaffChatForbiddenError
+    hotel = db.get(Hotel, hotel_id)
+    if hotel is None:
+        raise StaffChatNotFoundError
+
+    conversation = db.scalar(
+        select(StaffChatConversation)
+        .where(
+            StaffChatConversation.hotel_id == hotel_id,
+            StaffChatConversation.customer_id == customer.id,
+            StaffChatConversation.status == StaffConversationStatus.OPEN,
+        )
+        .order_by(StaffChatConversation.id.desc())
+        .limit(1)
+    )
+    if conversation is None:
+        conversation = StaffChatConversation(
+            hotel_id=hotel_id,
+            customer_id=customer.id,
+            status=StaffConversationStatus.OPEN,
+        )
+        db.add(conversation)
+        db.flush()
+
+    message = StaffChatMessage(
+        conversation_id=conversation.id,
+        sender_id=customer.id,
+        sender_type=StaffMessageSender.CUSTOMER,
+        content=content.strip(),
+    )
+    conversation.updated_at = datetime.now(timezone.utc)
+    db.add(message)
+    db.commit()
+    db.refresh(conversation)
+    return _conversation_response(db, conversation)
+
+
 def get_staff_chat_messages(db: Session, user: User, conversation_id: int) -> list[dict]:
     conversation = _get_authorized_conversation(db, user, conversation_id)
     messages = db.scalars(

@@ -1,22 +1,14 @@
-export interface HotelPolicySource {
-  document_id: number;
-  chunk_index: number;
-  text: string;
-  score: number;
+export interface AgentChatRequest {
+  message: string;
+  conversation_id?: string;
 }
 
-export interface HotelPolicyAnswerRequest {
-  query: string;
-  limit?: number;
-}
-
-export interface HotelPolicyAnswerResponse {
-  answer: string;
-  sources: HotelPolicySource[];
+export interface AgentChatResponse {
+  conversation_id: string;
+  reply: string;
 }
 
 export interface ChatMessage {
   role: 'assistant' | 'customer';
   content: string;
-  sources?: HotelPolicySource[];
 }

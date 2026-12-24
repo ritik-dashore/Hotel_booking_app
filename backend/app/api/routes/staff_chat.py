@@ -5,6 +5,7 @@ from app.api.routes.auth import get_current_user
 from app.database import get_db
 from app.models.user import User
 from app.schemas.staff_chat import (
+    StaffChatConversationCreate,
     StaffChatConversationResponse,
     StaffChatMessageCreate,
     StaffChatMessageResponse,
@@ -17,6 +18,7 @@ from app.services.staff_chat_service import (
     close_staff_conversation,
     get_staff_chat_messages,
     get_staff_conversations,
+    start_staff_conversation,
 )
 
 router = APIRouter(prefix="/staff-chat", tags=["hotel staff chat"])
@@ -40,6 +42,22 @@ def list_conversations(
     try:
         return get_staff_conversations(db, current_user)
     except StaffChatForbiddenError as error:
+        raise_staff_chat_http_error(error)
+
+
+@router.post(
+    "/conversations",
+    response_model=StaffChatConversationResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_conversation(
+    request: StaffChatConversationCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        return start_staff_conversation(db, current_user, request.hotel_id, request.content)
+    except (StaffChatNotFoundError, StaffChatForbiddenError) as error:
         raise_staff_chat_http_error(error)
 
 

@@ -9,7 +9,9 @@ import { BookingConfirmation } from './features/bookings/confirmation/confirmati
 import { BookingHistory } from './features/bookings/booking-history/booking-history';
 import { HotelDashboard } from './features/hotel-dashboard/hotel-dashboard';
 import { ownerGuard } from './core/auth/owner.guard';
+import { authGuard } from './core/auth/auth.guard';
 import { SupportChat } from './features/support-chat/support-chat';
+import { StaffChat } from './features/staff-chat/staff-chat';
 
 export const routes: Routes = [
   { path: '', component: Home, title: 'Hotel Marketplace' },
@@ -17,6 +19,8 @@ export const routes: Routes = [
   { path: 'register', component: Register, title: 'Create account' },
   { path: 'hotels', component: HotelList, title: 'Find hotels' },
   { path: 'hotels/:id/support', component: SupportChat, title: 'AI hotel support' },
+  { path: 'staff-chat', component: StaffChat, title: 'Hotel staff chat', canActivate: [authGuard] },
+  { path: 'staff-chat/:conversationId', component: StaffChat, title: 'Hotel staff chat', canActivate: [authGuard] },
   { path: 'hotels/:id', component: HotelDetail, title: 'Hotel details' },
   { path: 'bookings/new', component: BookingForm, title: 'Create booking' },
   { path: 'bookings', component: BookingHistory, title: 'My bookings' },

@@ -6,13 +6,13 @@
   } @else if (!hotel()) {
     <p class="page-state error" role="alert">{{ errorMessage() }}</p>
   } @else {
-    <section class="chat-card" aria-label="AI hotel policy support">
+    <section class="chat-card" aria-label="AI hotel support">
       <header class="chat-header">
         <div class="assistant-mark" aria-hidden="true">AI</div>
         <div>
-          <p class="eyebrow">Hotel policy assistant</p>
+          <p class="eyebrow">Hotel AI assistant</p>
           <h1>{{ hotel()?.name }}</h1>
-          <p class="subtitle">Answers are based on this hotel’s uploaded policies.</p>
+          <p class="subtitle">Ask about this hotel’s policies, rooms, availability, or bookings.</p>
         </div>
       </header>
 
@@ -21,22 +21,11 @@
           <article class="message" [class.customer-message]="message.role === 'customer'">
             <p class="message-label">{{ message.role === 'customer' ? 'You' : 'AI support' }}</p>
             <p class="message-content">{{ message.content }}</p>
-            @if (message.sources?.length) {
-              <details class="sources">
-                <summary>Sources ({{ message.sources?.length }})</summary>
-                @for (source of message.sources; track $index) {
-                  <blockquote>
-                    <p>{{ source.text }}</p>
-                    <small>Document {{ source.document_id }} · passage {{ source.chunk_index + 1 }}</small>
-                  </blockquote>
-                }
-              </details>
-            }
           </article>
         }
 
         @if (sending()) {
-          <p class="typing" role="status">Searching this hotel’s policies...</p>
+          <p class="typing" role="status">AI assistant is responding...</p>
         }
       </div>
 
@@ -58,10 +47,10 @@
             required
           ></textarea>
           <button type="submit" [disabled]="sending() || !draft.trim()">
-            {{ sending() ? 'Asking...' : 'Ask' }}
+            {{ sending() ? 'Sending...' : 'Send' }}
           </button>
         </div>
-        <p class="disclaimer">AI answers can make mistakes. Check the source passages for policy details.</p>
+        <p class="disclaimer">AI answers can make mistakes. Verify important booking and policy details.</p>
       </form>
     </section>
   }

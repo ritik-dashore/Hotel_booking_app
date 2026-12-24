@@ -53,6 +53,18 @@
   cursor: pointer;
 }
 
+.staff-chat-link {
+  display: block;
+  margin-top: 12px;
+  border: 1px solid #18322b;
+  border-radius: 6px;
+  color: #18322b;
+  padding: 11px 12px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
 .dashboard-sidebar button.active {
   background: #18322b;
   color: #fff;

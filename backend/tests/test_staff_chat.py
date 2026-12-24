@@ -23,7 +23,11 @@ from app.models import (
     User,
     UserRole,
 )
-from app.services.staff_chat_service import StaffChatNotFoundError, create_staff_handoff
+from app.services.staff_chat_service import (
+    StaffChatNotFoundError,
+    create_staff_handoff,
+    start_staff_conversation,
+)
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
@@ -175,6 +179,58 @@ def test_handoff_reuses_existing_open_customer_hotel_conversation():
         messages = db.query(StaffChatMessage).filter_by(conversation_id=existing_id).all()
         assert len(messages) == 2
         assert "Also ask about parking." in messages[-1].content
+
+
+def test_customer_can_start_staff_conversation_from_hotel_and_reuse_open_thread(api_client):
+    client, _selected_user = api_client
+
+    response = client.post(
+        "/api/staff-chat/conversations",
+        json={"hotel_id": hotel_id, "content": "I have a question about check-in."},
+    )
+
+    assert response.status_code == 201
+    conversation_id = response.json()["id"]
+    assert response.json()["hotel_id"] == hotel_id
+    assert response.json()["status"] == "open"
+
+    messages = client.get(f"/api/staff-chat/conversations/{conversation_id}/messages")
+    assert messages.status_code == 200
+    assert messages.json()[-1]["content"] == "I have a question about check-in."
+    assert messages.json()[-1]["sender_type"] == "customer"
+
+    repeated = client.post(
+        "/api/staff-chat/conversations",
+        json={"hotel_id": hotel_id, "content": "Following up on my question."},
+    )
+    assert repeated.status_code == 201
+    assert repeated.json()["id"] == conversation_id
+    with TestingSessionLocal() as db:
+        messages = (
+            db.query(StaffChatMessage)
+            .filter_by(conversation_id=conversation_id)
+            .order_by(StaffChatMessage.id)
+            .all()
+        )
+        assert messages[-2].content == "I have a question about check-in."
+        assert messages[-1].content == "Following up on my question."
+
+
+def test_only_customers_can_start_staff_conversations_and_hotel_must_exist(api_client):
+    client, selected_user = api_client
+
+    missing_hotel = client.post(
+        "/api/staff-chat/conversations",
+        json={"hotel_id": 999999, "content": "Please contact me."},
+    )
+    assert missing_hotel.status_code == 404
+
+    selected_user["user"] = owner
+    owner_attempt = client.post(
+        "/api/staff-chat/conversations",
+        json={"hotel_id": hotel_id, "content": "I am an owner."},
+    )
+    assert owner_attempt.status_code == 403
 
 
 def test_customer_and_hotel_owner_can_exchange_messages_but_other_users_cannot(api_client):

@@ -33,7 +33,7 @@ describe('SupportChat', () => {
 
   afterEach(() => httpTesting.verify());
 
-  it('sends the customer question to the hotel RAG API and renders the answer with sources', () => {
+  it('starts an agent conversation and continues it using the returned conversation ID', () => {
     const fixture = TestBed.createComponent(SupportChat);
     fixture.detectChanges();
 
@@ -41,26 +41,35 @@ describe('SupportChat', () => {
     component.draft = 'What is the cancellation policy?';
     component.sendMessage();
 
-    const request = httpTesting.expectOne('/api/hotels/17/documents/answer');
+    const request = httpTesting.expectOne('/api/agent/chat');
     expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({ query: 'What is the cancellation policy?' });
+    expect(request.request.body.message).toContain('Policy Hotel (hotel ID 17)');
+    expect(request.request.body.message).toContain('Customer message: What is the cancellation policy?');
+    expect(request.request.body.conversation_id).toBeUndefined();
     request.flush({
-      answer: 'Refunds are available up to 48 hours before check-in.',
-      sources: [
-        {
-          document_id: 22,
-          chunk_index: 1,
-          text: 'Cancellations are refundable up to 48 hours before check-in.',
-          score: 0.94,
-        },
-      ],
+      conversation_id: 'agent-conversation-uuid',
+      reply: 'This hotel allows cancellation up to 48 hours before check-in.',
     });
 
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(component.messages().at(-1)?.content).toContain('Refunds are available');
-    expect(compiled.querySelector('.sources')?.textContent).toContain('48 hours before check-in');
+    expect(component.messages().at(-1)?.content).toContain('48 hours before check-in');
+    expect(compiled.querySelectorAll('.message-content').item(2)?.textContent).toContain('48 hours');
+    expect(component.conversationId()).toBe('agent-conversation-uuid');
     expect(component.draft).toBe('');
+
+    component.draft = 'What about check-in time?';
+    component.sendMessage();
+
+    const followUpRequest = httpTesting.expectOne('/api/agent/chat');
+    expect(followUpRequest.request.body.conversation_id).toBe('agent-conversation-uuid');
+    expect(followUpRequest.request.body.message).toContain('Customer message: What about check-in time?');
+    followUpRequest.flush({
+      conversation_id: 'agent-conversation-uuid',
+      reply: 'Check-in time is listed in the hotel policy.',
+    });
+
+    expect(component.messages().at(-1)?.content).toContain('Check-in time');
   });
 
   it('does not send an empty question', () => {
@@ -70,6 +79,34 @@ describe('SupportChat', () => {
     fixture.componentInstance.draft = '  ';
     fixture.componentInstance.sendMessage();
 
-    httpTesting.expectNone('/api/hotels/17/documents/answer');
+    httpTesting.expectNone('/api/agent/chat');
+  });
+
+  it('shows a safe backend error and allows the customer to retry', () => {
+    const fixture = TestBed.createComponent(SupportChat);
+    fixture.detectChanges();
+
+    const component = fixture.componentInstance;
+    component.draft = 'Can I book a room?';
+    component.sendMessage();
+    httpTesting.expectOne('/api/agent/chat').flush(
+      { detail: 'The AI assistant could not complete the request. Please try again.' },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+
+    expect(component.errorMessage()).toContain('Please try again');
+    expect(component.sending()).toBe(false);
+    expect(component.draft).toBe('Can I book a room?');
+
+    component.sendMessage();
+    const retryRequest = httpTesting.expectOne('/api/agent/chat');
+    expect(retryRequest.request.body.conversation_id).toBeUndefined();
+    retryRequest.flush({
+      conversation_id: 'retry-conversation',
+      reply: 'I can help you with that.',
+    });
+
+    expect(component.errorMessage()).toBe('');
+    expect(component.conversationId()).toBe('retry-conversation');
   });
 });

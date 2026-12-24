@@ -221,12 +221,13 @@ The staff handoff tool is available to authenticated customers. Ask the agent to
 
 ```text
 GET  /api/staff-chat/conversations
+POST /api/staff-chat/conversations
 GET  /api/staff-chat/conversations/{conversation_id}/messages
 POST /api/staff-chat/conversations/{conversation_id}/messages
 POST /api/staff-chat/conversations/{conversation_id}/close
 ```
 
-Send a message as JSON, for example `{"content":"I will arrive at 4 PM."}`. The customer and hotel owner can exchange messages until either side closes the conversation; closed threads are read-only. This starter flow persists messages and supports polling the messages endpoint. It does not send push/email notifications or claim that a staff member has seen or answered the handoff. The Angular staff-chat interface remains part of Module 6.
+Customers start a conversation from the hotel details page's **Chat with hotel staff** link; the initial POST includes `hotel_id` and the customer's first message, for example `{"hotel_id":1,"content":"I will arrive at 4 PM."}`. It creates or reuses the customer's open thread for that hotel and returns the numeric staff-chat conversation `id`. The customer and hotel owner can exchange messages with the messages endpoints until either side closes the conversation; closed threads are read-only. Angular provides a staff-chat inbox at `/staff-chat` and polls an open thread for replies. The flow does not send push/email notifications.
 
 After updating code while running with Docker Compose, rebuild and restart the backend (`docker compose up --build -d backend`) before testing in Swagger. The backend container does not mount source code for live reload.
 

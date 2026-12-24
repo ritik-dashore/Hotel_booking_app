@@ -1,0 +1,158 @@
+<main class="staff-chat-page">
+  <a class="back-link" routerLink="/hotels">Back to hotels</a>
+
+  <header class="page-header">
+    <p class="eyebrow">Customer and hotel messaging</p>
+    <h1>Staff chat</h1>
+    <p>Message hotel staff directly and check back here for their replies.</p>
+  </header>
+
+  @if (errorMessage()) {
+    <p class="error" role="alert">{{ errorMessage() }}</p>
+  }
+
+  @if (targetHotel(); as hotel) {
+    <section class="start-card">
+      <div>
+        <p class="eyebrow">New conversation</p>
+        <h2>{{ hotel.name }}</h2>
+        <p>{{ hotel.location }}</p>
+      </div>
+      <form (ngSubmit)="startConversation()">
+        <label for="first-message">What would you like to ask hotel staff?</label>
+        <div class="composer-row">
+          <textarea
+            id="first-message"
+            name="firstMessage"
+            [(ngModel)]="firstMessage"
+            maxlength="4000"
+            rows="3"
+            required
+            [disabled]="sending()"
+            placeholder="Write your first message..."
+          ></textarea>
+          <button type="submit" [disabled]="sending() || !firstMessage.trim()">
+            {{ sending() ? 'Starting...' : 'Start chat' }}
+          </button>
+        </div>
+      </form>
+    </section>
+  }
+
+  <div class="chat-layout">
+    <aside class="conversation-panel" aria-label="Staff conversations">
+      <div class="panel-heading">
+        <h2>Your conversations</h2>
+        <button class="secondary-button" type="button" (click)="refresh()" [disabled]="loading()">
+          Refresh
+        </button>
+      </div>
+
+      @if (loading()) {
+        <p class="state">Loading conversations...</p>
+      } @else if (conversations().length === 0) {
+        <p class="state">No staff conversations yet. Open a hotel page and choose “Chat with staff” to start one.</p>
+      } @else {
+        <div class="conversation-list">
+          @for (conversation of conversations(); track conversation.id) {
+            <button
+              type="button"
+              class="conversation-item"
+              [class.selected]="activeConversation()?.id === conversation.id"
+              (click)="selectConversation(conversation.id)"
+            >
+              <span class="conversation-title">{{ conversation.hotel_name }}</span>
+              <span class="conversation-preview">{{ conversation.last_message || 'No messages yet' }}</span>
+              <span class="conversation-meta">
+                Chat #{{ conversation.id }} · {{ conversation.status }}
+              </span>
+            </button>
+          }
+        </div>
+      }
+    </aside>
+
+    <section class="message-panel" aria-label="Conversation messages">
+      @if (activeConversation(); as conversation) {
+        <header class="message-header">
+          <div>
+            <p class="eyebrow">{{ conversation.hotel_name }}</p>
+            <h2>Staff conversation #{{ conversation.id }}</h2>
+            @if (!isCustomer) {
+              <p>Customer #{{ conversation.customer_id }}</p>
+            }
+          </div>
+          <div class="message-header-actions">
+            <span class="status" [class.closed]="conversation.status === 'closed'">
+              {{ conversation.status }}
+            </span>
+            @if (conversation.status === 'open') {
+              <button
+                class="secondary-button"
+                type="button"
+                (click)="closeConversation()"
+                [disabled]="closing()"
+              >
+                {{ closing() ? 'Closing...' : 'Close chat' }}
+              </button>
+            }
+          </div>
+        </header>
+
+        <div class="messages" role="log" aria-live="polite">
+          @if (loadingMessages()) {
+            <p class="state">Loading messages...</p>
+          } @else {
+            @for (message of messages(); track message.id) {
+              <article
+                class="message"
+                [class.own-message]="(isCustomer && message.sender_type === 'customer') || (!isCustomer && message.sender_type === 'hotel_owner')"
+              >
+                <p class="message-sender">
+                  @switch (message.sender_type) {
+                    @case ('customer') { Customer }
+                    @case ('hotel_owner') { Hotel staff }
+                    @case ('ai_assistant') { AI handoff }
+                  }
+                  <time>{{ message.created_at | date:'short' }}</time>
+                </p>
+                <p class="message-content">{{ message.content }}</p>
+              </article>
+            } @empty {
+              <p class="state">No messages in this conversation yet.</p>
+            }
+          }
+        </div>
+
+        @if (conversation.status === 'open') {
+          <form class="message-composer" (ngSubmit)="sendMessage()">
+            <label for="staff-message">Write a message</label>
+            <div class="composer-row">
+              <textarea
+                id="staff-message"
+                name="draft"
+                [(ngModel)]="draft"
+                maxlength="4000"
+                rows="2"
+                required
+                [disabled]="sending()"
+                placeholder="Type your message..."
+              ></textarea>
+              <button type="submit" [disabled]="sending() || !draft.trim()">
+                {{ sending() ? 'Sending...' : 'Send' }}
+              </button>
+            </div>
+          </form>
+        } @else {
+          <p class="closed-notice">This conversation is closed and can no longer receive messages.</p>
+        }
+      } @else {
+        <div class="empty-thread">
+          <p class="eyebrow">Two-way hotel support</p>
+          <h2>Select a conversation</h2>
+          <p>Choose a staff conversation from the list to read or reply.</p>
+        </div>
+      }
+    </section>
+  </div>
+</main>

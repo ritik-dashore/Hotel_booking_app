@@ -31,7 +31,8 @@ Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through
 - **3.3 Hotel details and availability:** room listing, date/room validation, and availability request.
 - **3.4 Booking and cancellation UI:** explicit booking confirmation, booking details/history, cancellation, and refund status.
 - **3.5 Owner dashboard (partial):** owner hotel and room creation/deletion, hotel selection, and hotel booking list.
-- **6.1 AI support chat UI (initial):** customers can open a hotel-specific chat from its details page, ask policy questions, and view the Gemini answer with retrieved source passages.
+- **6.1 AI support chat UI:** customers can open hotel-specific support from the hotel details page. Angular now sends messages to the LangGraph `/api/agent/chat` endpoint, supplies hotel context, and reuses the returned conversation UUID for follow-up turns. Authenticated requests use the existing JWT interceptor; the chat displays retryable API errors.
+- **6.3 Customer-hotel staff chat:** customers start chats from hotel details and can see/reply in their staff inbox; owners use the same protected inbox for their hotels. Threads poll for new messages, show status, and allow either participant to close an open conversation.
 - **4.1 Document upload/local storage:** hotel owners can upload PDF, DOCX, and TXT documents for hotels they own using the dashboard; metadata is stored in SQLite and files are written to local upload storage. Uploads are limited to 10 MiB by default.
 - **4.2 Document text extraction:** PDF, DOCX, and UTF-8 TXT text is extracted during upload and persisted in SQLite. Owners can retrieve extracted text through an owner-only API endpoint. Invalid, encrypted, or textless documents are rejected; pre-existing documents are extracted lazily when requested.
 - **4.3 Text cleaning and recursive character splitting:** extracted text can be cleaned of control characters and excess whitespace while preserving paragraphs, then split into overlapping chunks using LangChain's recursive character splitter. Defaults are 1,000 characters with 200 characters of overlap.
@@ -48,7 +49,7 @@ Modules 1 and 2 are implemented. Module 3 frontend flows are implemented through
 - **5.6 Booking creation tool:** authenticated customers can ask the agent to create a booking. The tool first returns a priced quote; the backend requires a matching quote in conversation state and a clear confirmation in the latest customer message before creating the booking. It rechecks availability and calls the existing booking service. Anonymous chat remains available without access to the booking tool.
 - **5.7 Booking details, cancellation, and refund status tools:** authenticated customers can retrieve details and refund status only for their own booking IDs. Cancellation first returns a booking/refund preview and leaves the booking unchanged; a separate explicit confirmation must match that exact preview before the existing cancellation service is called. Ownership, cancellation eligibility, refund calculation, and status handling reuse the booking service.
 - **5.8 RAG policy retrieval tool:** the agent can retrieve relevant passages for one hotel ID using the existing Gemini-embedding and hotel-filtered Qdrant search service. It returns document/chunk sources for grounded answers, reports missing policy passages distinctly, and does not ask the model to invent or answer policies without retrieved source text.
-- **5.9 Confirmation and human handoff:** booking and cancellation actions retain their matching-quote and explicit-confirmation safeguards. Authenticated customers can ask the agent to open or reuse a hotel-specific staff conversation; the handoff message includes the reason and recent conversation context. Protected customer/owner APIs support listing conversations, exchanging messages, and closing a thread, with customer and hotel-owner access checks. The initial workflow supports polling but does not send notifications.
+- **5.9 Confirmation and human handoff:** booking and cancellation actions retain their matching-quote and explicit-confirmation safeguards. Authenticated customers can ask the agent to open or reuse a hotel-specific staff conversation, or start one directly from the hotel page; the handoff message includes the reason and recent context. Protected customer/owner APIs support starting, listing, exchanging messages, and closing threads with role/ownership checks.
 - **5.10 Agent errors and end-to-end tests:** malformed/empty graph responses are rejected, unexpected invocation and checkpoint failures are logged and surfaced as sanitized HTTP 503 responses, and tool exceptions are logged and converted to non-sensitive failure messages that prohibit success claims. Tests cover these error paths and missing configuration. An authenticated FastAPI-to-LangGraph integration test exercises room search, date availability, booking quote, and explicit-confirmation creation using isolated SQLite and deterministic model/checkpointer substitutes; no live Gemini or Qdrant calls are made. Staff handoff and permission tests remain covered separately.
 
 ## Important files
@@ -132,13 +133,12 @@ All endpoints are prefixed with `/api`.
 
 ### Remaining integration work
 
-- Add an Angular staff-chat interface and customer entry points for the handoff thread (Module 6.1/6.3).
-- Complete full-application frontend/backend end-to-end testing and Docker deployment integration (Module 6.4/6.5); Module 5 now has an isolated backend agent-flow integration test.
+- Complete full-application frontend/backend end-to-end testing and Docker deployment integration (Module 6.4/6.5); the staff-chat UI has focused frontend and backend API tests.
 
 ### Not started
 
 - Module 3.5 owner dashboard remains partial.
-- Module 6: AI chat UI, Angular staff messaging, end-to-end testing, and deployment integration.
+- Module 6: full-application end-to-end testing and deployment integration.
 
 ## Verification
 

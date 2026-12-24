@@ -8,6 +8,7 @@
       <button type="button" [class.active]="activeTab() === 'bookings'" (click)="setTab('bookings')">Bookings</button>
       <button type="button" [class.active]="activeTab() === 'documents'" (click)="setTab('documents')">Documents</button>
     </nav>
+    <a class="staff-chat-link" routerLink="/staff-chat">Staff messages</a>
   </aside>
 
   <section class="dashboard-content">

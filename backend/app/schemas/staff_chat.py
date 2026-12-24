@@ -17,6 +17,10 @@ class StaffChatMessageCreate(BaseModel):
         return normalized
 
 
+class StaffChatConversationCreate(StaffChatMessageCreate):
+    hotel_id: int = Field(gt=0)
+
+
 class StaffChatMessageResponse(BaseModel):
     id: int
     conversation_id: int

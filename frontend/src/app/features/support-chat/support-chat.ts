@@ -1,4 +1,5 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
@@ -22,10 +23,11 @@ export class SupportChat implements OnInit {
   readonly loadingHotel = signal(true);
   readonly sending = signal(false);
   readonly errorMessage = signal('');
+  readonly conversationId = signal<string | null>(null);
   readonly messages = signal<ChatMessage[]>([
     {
       role: 'assistant',
-      content: 'Hi! Ask me about this hotel’s cancellation, refund, check-in, or other policies.',
+      content: 'Hi! I can help with this hotel’s details, policies, room options, availability, and bookings.',
     },
   ]);
   draft = '';
@@ -55,8 +57,8 @@ export class SupportChat implements OnInit {
 
   sendMessage(): void {
     const question = this.draft.trim();
-    const hotelId = this.hotelId;
-    if (!question || hotelId === null || this.sending()) {
+    const hotel = this.hotel();
+    if (!question || this.hotelId === null || !hotel || this.sending()) {
       return;
     }
 
@@ -65,18 +67,52 @@ export class SupportChat implements OnInit {
     this.errorMessage.set('');
     this.sending.set(true);
 
-    this.chatService.askHotelPolicyQuestion(hotelId, { query: question }).subscribe({
+    const hotelContext = [
+      `The customer is viewing ${hotel.name} (hotel ID ${hotel.id}).`,
+      'For questions about this hotel or a request to contact its staff, use this hotel ID.',
+      'If the customer clearly asks about a different hotel, use that hotel instead.',
+      `Customer message: ${question}`,
+    ].join('\n');
+    const conversationId = this.conversationId();
+
+    this.chatService.sendMessage({
+      message: hotelContext,
+      ...(conversationId ? { conversation_id: conversationId } : {}),
+    }).subscribe({
       next: (response) => {
+        this.conversationId.set(response.conversation_id);
         this.messages.update((messages) => [
           ...messages,
-          { role: 'assistant', content: response.answer, sources: response.sources },
+          { role: 'assistant', content: response.reply },
         ]);
         this.sending.set(false);
       },
-      error: () => {
-        this.errorMessage.set('I could not get an answer right now. Please try again.');
+      error: (error: unknown) => {
+        this.errorMessage.set(this.getErrorMessage(error));
+        this.messages.update((messages) => {
+          const lastMessage = messages.at(-1);
+          return lastMessage?.role === 'customer' && lastMessage.content === question
+            ? messages.slice(0, -1)
+            : messages;
+        });
+        this.draft = question;
         this.sending.set(false);
       },
     });
+  }
+
+  private getErrorMessage(error: unknown): string {
+    if (error instanceof HttpErrorResponse && error.status === 401) {
+      return 'Your login session is invalid or expired. Please sign in again and retry.';
+    }
+
+    if (error instanceof HttpErrorResponse && error.status === 503) {
+      const detail = error.error?.detail;
+      return typeof detail === 'string'
+        ? detail
+        : 'The AI assistant is temporarily unavailable. Please try again.';
+    }
+
+    return 'I could not get a response right now. Please try again.';
   }
 }

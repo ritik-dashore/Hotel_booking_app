@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 
 import { Booking } from '../bookings/models/booking.models';
 import { Hotel } from '../hotels/models/hotel.models';
@@ -10,7 +11,7 @@ import { HotelDashboardService } from './hotel-dashboard.service';
 
 @Component({
   selector: 'app-hotel-dashboard',
-  imports: [DatePipe, ReactiveFormsModule],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink],
   templateUrl: './hotel-dashboard.html',
   styleUrl: './hotel-dashboard.css',
 })

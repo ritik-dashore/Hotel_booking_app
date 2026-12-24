@@ -5,6 +5,9 @@
     @if (auth.role() !== 'hotel_owner') {
       <a routerLink="/bookings">My bookings</a>
     }
+    @if (auth.isAuthenticated()) {
+      <a routerLink="/staff-chat">Staff chat</a>
+    }
     @if (auth.isHotelOwner()) {
       <a routerLink="/owner/dashboard">Owner portal</a>
     }

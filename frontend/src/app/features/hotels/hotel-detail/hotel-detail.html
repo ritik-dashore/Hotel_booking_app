@@ -19,6 +19,9 @@
       <a class="support-link" [routerLink]="['/hotels', hotel.id, 'support']">
         Ask AI about this hotel
       </a>
+      <a class="support-link staff-link" [routerLink]="['/staff-chat']" [queryParams]="{ hotel_id: hotel.id }">
+        Chat with hotel staff
+      </a>
 
       @if (amenities().length) {
         <div class="amenities">

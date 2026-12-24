@@ -41,6 +41,13 @@
   text-decoration: none;
 }
 
+.staff-link {
+  margin-left: 8px;
+  background: #fff;
+  color: #18322b;
+  border: 1px solid #18322b;
+}
+
 .eyebrow {
   margin: 0 0 8px;
 }
