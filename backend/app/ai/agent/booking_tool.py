@@ -8,7 +8,11 @@ from langchain_core.tools import BaseTool, tool
 from langgraph.prebuilt import InjectedState
 from pydantic import Field
 
-from app.ai.agent.confirmation import has_matching_confirmation_quote, is_explicit_confirmation
+from app.ai.agent.confirmation import (
+    get_latest_confirmation_quote,
+    has_matching_confirmation_quote,
+    is_explicit_confirmation,
+)
 from app.ai.agent.state import AgentState
 from app.database.session import SessionLocal
 from app.models.hotel import Hotel
@@ -20,6 +24,7 @@ from app.services.availability_service import (
     get_room_availability,
 )
 from app.services.booking_service import create_booking
+
 
 def create_booking_tool(customer_id: int) -> BaseTool:
     @tool("create_booking")
@@ -42,14 +47,38 @@ def create_booking_tool(customer_id: int) -> BaseTool:
         state: Annotated[AgentState, InjectedState],
     ) -> str:
         """Prepare a booking quote and create the booking only after explicit customer confirmation."""
-        if check_out <= check_in:
-            raise ValueError("check_out must be after check_in")
-
         messages = state["messages"]
         latest_user_index = next(
             (index for index in range(len(messages) - 1, -1, -1) if isinstance(messages[index], HumanMessage)),
             None,
         )
+        is_customer_confirmation = (
+            latest_user_index is not None
+            and is_explicit_confirmation(messages[latest_user_index].content, "booking")
+        )
+        prior_quote = (
+            get_latest_confirmation_quote(messages, latest_user_index, "create_booking")
+            if is_customer_confirmation and latest_user_index is not None
+            else None
+        )
+        if prior_quote is not None:
+            try:
+                hotel_id = int(prior_quote["hotel_id"])
+                room_id = int(prior_quote["room_id"])
+                check_in = date.fromisoformat(prior_quote["check_in"])
+                check_out = date.fromisoformat(prior_quote["check_out"])
+                rooms_booked = int(prior_quote["rooms_booked"])
+            except (KeyError, TypeError, ValueError):
+                return json.dumps(
+                    {
+                        "status": "error",
+                        "message": "The previous booking quote could not be verified. Please request a new quote.",
+                    }
+                )
+
+        if check_out <= check_in:
+            raise ValueError("check_out must be after check_in")
+
         with SessionLocal() as db:
             customer = db.get(User, customer_id)
             if customer is None:
@@ -84,9 +113,9 @@ def create_booking_tool(customer_id: int) -> BaseTool:
             nights = (check_out - check_in).days
             total_price = Decimal(str(room.price_per_night)) * nights * rooms_booked
             has_customer_confirmation = (
-                confirmed
+                prior_quote is not None
+                and is_customer_confirmation
                 and latest_user_index is not None
-                and is_explicit_confirmation(messages[latest_user_index].content)
                 and has_matching_confirmation_quote(
                     messages,
                     latest_user_index,

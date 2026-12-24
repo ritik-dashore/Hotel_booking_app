@@ -58,18 +58,18 @@ describe('SupportChat', () => {
     expect(component.conversationId()).toBe('agent-conversation-uuid');
     expect(component.draft).toBe('');
 
-    component.draft = 'What about check-in time?';
+    component.draft = 'Yes, confirm';
     component.sendMessage();
 
     const followUpRequest = httpTesting.expectOne('/api/agent/chat');
     expect(followUpRequest.request.body.conversation_id).toBe('agent-conversation-uuid');
-    expect(followUpRequest.request.body.message).toContain('Customer message: What about check-in time?');
+    expect(followUpRequest.request.body.message).toBe('Yes, confirm');
     followUpRequest.flush({
       conversation_id: 'agent-conversation-uuid',
-      reply: 'Check-in time is listed in the hotel policy.',
+      reply: 'Your booking is confirmed.',
     });
 
-    expect(component.messages().at(-1)?.content).toContain('Check-in time');
+    expect(component.messages().at(-1)?.content).toBe('Your booking is confirmed.');
   });
 
   it('does not send an empty question', () => {

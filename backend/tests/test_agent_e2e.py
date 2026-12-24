@@ -110,10 +110,10 @@ def test_authenticated_customer_can_search_check_availability_and_confirm_bookin
                 arguments = {
                     "hotel_id": hotel_id,
                     "room_id": room_id,
-                    "check_in": "2030-07-10",
-                    "check_out": "2030-07-12",
-                    "rooms_booked": 1,
-                    "confirmed": True,
+                    "check_in": "2030-07-11",
+                    "check_out": "2030-07-13",
+                    "rooms_booked": 2,
+                    "confirmed": False,
                 }
             else:
                 raise AssertionError(f"Unexpected customer message: {latest.content}")
@@ -196,6 +196,7 @@ def test_authenticated_customer_can_search_check_availability_and_confirm_bookin
             assert booking.room_id == room_id
             assert booking.check_in == date(2030, 7, 10)
             assert booking.check_out == date(2030, 7, 12)
+            assert booking.rooms_booked == 1
     finally:
         if previous_db_override is None:
             app.dependency_overrides.pop(get_db, None)

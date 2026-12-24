@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.ai.agent import booking_tool
 from app.ai.agent.booking_tool import create_booking_tool
+from app.ai.agent.confirmation import is_explicit_confirmation
 from app.ai.agent.graph import TOOLS, build_agent_graph
 from app.database.session import Base
 from app.models import Booking, Hotel, Room, User, UserRole
@@ -59,6 +60,13 @@ def test_booking_tool_is_only_available_to_authenticated_customers():
     assert tool.name == "create_booking"
 
 
+def test_booking_confirmation_phrases_are_explicit_and_action_specific():
+    assert is_explicit_confirmation("Yes, I confirm the booking.", "booking")
+    assert is_explicit_confirmation("Yes, cancel it.", "cancellation")
+    assert not is_explicit_confirmation("Yes, cancel it.", "booking")
+    assert not is_explicit_confirmation("Yes, I confirm the booking.", "cancellation")
+
+
 def test_agent_creates_booking_only_after_matching_quote_and_explicit_confirmation(monkeypatch):
     monkeypatch.setattr(booking_tool, "SessionLocal", TestingSessionLocal)
 
@@ -69,20 +77,31 @@ def test_agent_creates_booking_only_after_matching_quote_and_explicit_confirmati
 
         def invoke(self, messages):
             if isinstance(messages[-1], HumanMessage):
-                is_confirmation = messages[-1].content.casefold() in {"yes", "yes, confirm"}
+                is_confirmation = messages[-1].content.casefold() in {
+                    "yes",
+                    "yes, confirm",
+                    "yes, i confirm the booking",
+                }
+                arguments = {
+                    "hotel_id": hotel_id,
+                    "room_id": room_id,
+                    "check_in": "2027-05-10",
+                    "check_out": "2027-05-12",
+                    "rooms_booked": 1,
+                    "confirmed": False,
+                }
+                if is_confirmation:
+                    arguments.update(
+                        check_in="2027-05-11",
+                        check_out="2027-05-13",
+                        rooms_booked=2,
+                    )
                 return AIMessage(
                     content="",
                     tool_calls=[
                         {
                             "name": "create_booking",
-                            "args": {
-                                "hotel_id": hotel_id,
-                                "room_id": room_id,
-                                "check_in": "2027-05-10",
-                                "check_out": "2027-05-12",
-                                "rooms_booked": 1,
-                                "confirmed": is_confirmation,
-                            },
+                            "args": arguments,
                             "id": f"booking-call-{len(messages)}",
                             "type": "tool_call",
                         }
@@ -113,7 +132,7 @@ def test_agent_creates_booking_only_after_matching_quote_and_explicit_confirmati
         ) == 0
 
     booking_response = graph.invoke(
-        {"messages": [HumanMessage(content="Yes, confirm")]},
+        {"messages": [HumanMessage(content="Yes, I confirm the booking")]},
         config=config,
     )
     created = json.loads(booking_response["messages"][-2].content)
@@ -125,6 +144,8 @@ def test_agent_creates_booking_only_after_matching_quote_and_explicit_confirmati
         booking = db.scalar(select(Booking).where(Booking.check_in == date(2027, 5, 10)))
         assert booking.customer_id == customer_id
         assert booking.room.hotel_id == hotel_id
+        assert booking.check_out == date(2027, 5, 12)
+        assert booking.rooms_booked == 1
 
 
 def test_booking_tool_does_not_create_without_prior_quote_or_explicit_yes(monkeypatch):

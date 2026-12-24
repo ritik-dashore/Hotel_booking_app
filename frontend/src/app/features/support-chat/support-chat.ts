@@ -67,16 +67,18 @@ export class SupportChat implements OnInit {
     this.errorMessage.set('');
     this.sending.set(true);
 
-    const hotelContext = [
-      `The customer is viewing ${hotel.name} (hotel ID ${hotel.id}).`,
-      'For questions about this hotel or a request to contact its staff, use this hotel ID.',
-      'If the customer clearly asks about a different hotel, use that hotel instead.',
-      `Customer message: ${question}`,
-    ].join('\n');
     const conversationId = this.conversationId();
+    const message = conversationId
+      ? question
+      : [
+          `The customer is viewing ${hotel.name} (hotel ID ${hotel.id}).`,
+          'For questions about this hotel or a request to contact its staff, use this hotel ID.',
+          'If the customer clearly asks about a different hotel, use that hotel instead.',
+          `Customer message: ${question}`,
+        ].join('\n');
 
     this.chatService.sendMessage({
-      message: hotelContext,
+      message,
       ...(conversationId ? { conversation_id: conversationId } : {}),
     }).subscribe({
       next: (response) => {

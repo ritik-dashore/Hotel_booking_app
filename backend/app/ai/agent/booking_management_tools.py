@@ -162,7 +162,7 @@ def create_cancel_booking_tool(customer_id: int) -> BaseTool:
             has_customer_confirmation = (
                 confirmed
                 and latest_user_index is not None
-                and is_explicit_confirmation(messages[latest_user_index].content)
+                and is_explicit_confirmation(messages[latest_user_index].content, "cancellation")
                 and has_matching_confirmation_quote(
                     messages,
                     latest_user_index,
